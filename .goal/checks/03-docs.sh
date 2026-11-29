@@ -56,6 +56,20 @@ grep -Fq 'hali show --json -- <id or path>' <<< "$section" ||
 grep -Fq 'hali find --json --limit' <<< "$section" ||
     missing "$spec §10.4 Calls lost its 'hali find --json --limit' sentence"
 
+# Review round (goal map 20): the title cap, the empty and cut messages, the buffer that
+# `:Hali related` needs and the neutral Telescope-missing message, in §10.1 or §10.4.
+both="$(awk '/^### 10\.[14] /{ on = 1; next } /^(#|---)/ { on = 0 } on { print }' "$spec")"
+grep -Eq '60[ -]character' <<< "$both" ||
+    missing "$spec §10.1/§10.4: say that the 'Hali: Concept <label>' and 'Hali: Type <label>' titles are cut at 60 characters"
+for message in 'no Concepts yet' 'no Types yet' 'no Resources tagged' 'no Resources of Type' \
+    'the Concept tree is cut at 10000 rows' 'the Type tree is cut at 10000 rows' \
+    'the pickers need telescope.nvim'; do
+    grep -Fq "$message" <<< "$both" ||
+        missing "$spec §10.1/§10.4: give the message '${message}'"
+done
+grep -Fq 'needs a buffer that holds a file' <<< "$both" ||
+    missing "$spec §10.1/§10.4: say that ':Hali related' needs a buffer that holds a file"
+
 # The README names every command of the plugin.
 readme=README.md
 nvim_line="$(grep -E '^In Neovim:' "$readme" | head -n 1)"

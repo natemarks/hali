@@ -13,3 +13,7 @@ tests/cli_type.rs
 tests/schema_contract.rs
 tests/snapshots/cli_find__describe_tags_json.snap
 tests/snapshots/cli_type__describe_types_json.snap
+spec-goal/vocab_hardening_spec.lua
+spec-goal/vocab_perf_spec.lua
+spec-goal/vocab_shapes_spec.lua
+spec-goal/related_shapes_spec.lua

@@ -621,6 +621,34 @@ function M.wait_float(timeout)
   return M.hali_float()
 end
 
+--- Run `fn` with Telescope unavailable: `require("telescope")` and `require("telescope.*")` fail
+--- while it runs, and what was loaded is put back after. An error in `fn` is raised again.
+function M.without_telescope(fn)
+  local searchers = package.loaders
+  local blocker = function(name)
+    if name == "telescope" or name:match("^telescope%.") then
+      error("telescope is blocked by the spec")
+    end
+    return nil
+  end
+  local saved = {}
+  for name in pairs(package.loaded) do
+    if name == "telescope" or name:match("^telescope%.") then
+      saved[name] = package.loaded[name]
+      package.loaded[name] = nil
+    end
+  end
+  table.insert(searchers, 1, blocker)
+  local ok, err = pcall(fn)
+  table.remove(searchers, 1)
+  for name, module in pairs(saved) do
+    package.loaded[name] = module
+  end
+  if not ok then
+    error(err, 0)
+  end
+end
+
 --- Record every way the plugin could start a process (`vim.system` also shows as `uv.spawn`,
 --- which is what it calls). `watch.spawned()` is the list of command lines started since;
 --- `watch.restore()` puts every function back.
