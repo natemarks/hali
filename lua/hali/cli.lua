@@ -42,11 +42,47 @@ local BUILD = {
   end,
 }
 
---- Whether decoded stdout is a result of the subcommand.
+--- Whether `value` is a list (a table with the keys 1..n only) whose every item passes `item`.
+local function list_of(value, item)
+  if type(value) ~= "table" then
+    return false
+  end
+  local count = 0
+  for _, v in pairs(value) do
+    count = count + 1
+    if not item(v) then
+      return false
+    end
+  end
+  return count == #value
+end
+
+local function is_string(v)
+  return type(v) == "string"
+end
+
+--- A Concept or Type as `describe` lists it: a string id and a list of string parent ids under
+--- `key`. Its other fields are read with care where they are shown.
+local function node_of(key)
+  return function(node)
+    return type(node) == "table" and type(node.id) == "string" and list_of(node[key], is_string)
+  end
+end
+
+--- An item of `show`'s `relations[]`: its other Resource has a string path and title.
+local function relation(item)
+  return type(item) == "table"
+    and type(item.resource) == "table"
+    and type(item.resource.path) == "string"
+    and type(item.resource.title) == "string"
+end
+
+--- Whether decoded stdout is a result of the subcommand. Unknown keys are ignored; the lists the
+--- pickers walk are checked item by item, so a malformed answer is an error, never a Lua error.
 local VALID = {
   describe = function(data)
-    return type(data.concepts) == "table"
-      and type(data.types) == "table"
+    return list_of(data.concepts, node_of("broader"))
+      and list_of(data.types, node_of("parents"))
       and type(data.relation_kinds) == "table"
   end,
   find = function(data)
@@ -54,6 +90,7 @@ local VALID = {
   end,
   show = function(data)
     return type(data.resource) == "table"
+      and (data.resource.relations == nil or list_of(data.resource.relations, relation))
   end,
 }
 
@@ -70,18 +107,6 @@ local function decode(s)
     return value
   end
   return nil
-end
-
---- At most `cap` bytes of `s`, cut before a UTF-8 continuation byte.
-local function cap_bytes(s, cap)
-  if #s <= cap then
-    return s
-  end
-  local cut = cap
-  while cut > 0 and bit.band(s:byte(cut + 1), 0xC0) == 0x80 do
-    cut = cut - 1
-  end
-  return s:sub(1, cut)
 end
 
 --- Each line of `s` sanitised (spec §9.3), the line breaks kept.
@@ -120,7 +145,7 @@ local function handle(sub, result)
     if envelope and type(envelope.error) == "table" and envelope.error.message then
       return envelope_text(envelope), nil, envelope
     end
-    local stderr = vim.trim(cap_bytes(vim.trim(result.stderr or ""), STDERR_CAP))
+    local stderr = vim.trim(text.cap_bytes(vim.trim(result.stderr or ""), STDERR_CAP))
     local message = "hali: " .. sub .. " failed (exit " .. result.code .. ")"
     if stderr ~= "" then
       message = message .. ": " .. sanitize_lines(stderr)

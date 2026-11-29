@@ -1,13 +1,16 @@
 -- Telescope pickers over Resources, and over the Concept or Type tree.
 local M = {}
 
-local function have_telescope()
+--- Whether Telescope can be loaded; an ERROR when it cannot.
+function M.have_telescope()
   if pcall(require, "telescope") then
     return true
   end
   vim.notify("hali: the pickers need telescope.nvim", vim.log.levels.ERROR)
   return false
 end
+
+local have_telescope = M.have_telescope
 
 --- A fuzzy picker over find records. `opts.entry_maker` turns an item of `results` into an
 --- entry whose value is a find record (default `entry.make`).
@@ -67,18 +70,12 @@ function M.vocabulary(rows, opts)
   local conf = require("telescope.config").values
   local finders = require("telescope.finders")
   local pickers = require("telescope.pickers")
-  local text = require("hali.text")
   local tree = require("hali.tree")
 
   local function make(row)
-    local node = row.node
-    local ordinal = { text.sanitize(node.label), text.sanitize(node.id) }
-    for _, alt in ipairs(type(node.alt_labels) == "table" and node.alt_labels or {}) do
-      table.insert(ordinal, text.sanitize(alt))
-    end
     return {
       value = row,
-      ordinal = table.concat(ordinal, " "),
+      ordinal = tree.ordinal(row.node),
       display = function(_)
         return tree.line(row, opts.kind)
       end,
