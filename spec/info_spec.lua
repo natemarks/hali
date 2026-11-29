@@ -175,7 +175,7 @@ describe(":Hali info", function()
       assert.equal(
         "hali: "
           .. odd
-          .. " is not cataloged. Catalog it with:\nhali add '"
+          .. " is not cataloged. Catalog it with (POSIX shell):\nhali add '"
           .. dir
           .. "/a b'\\''s.txt'",
         shown
@@ -192,7 +192,7 @@ describe(":Hali info", function()
       H.route({ sub = "show", ref = plain, stderr = UNKNOWN, exit = 1 })
       vim.cmd("Hali info")
       assert.equal(
-        "hali: " .. plain .. " is not cataloged. Catalog it with:\nhali add " .. plain,
+        "hali: " .. plain .. " is not cataloged. Catalog it with (POSIX shell):\nhali add " .. plain,
         H.wait_note(INFO, 3000)
       )
       H.settle(200)

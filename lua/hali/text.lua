@@ -72,27 +72,49 @@ function M.sanitize(s)
   return table.concat(out)
 end
 
---- At most `n` characters of `s`, the last one `…` when it was cut; never inside a UTF-8
---- character. Counted in Lua, so a NUL or a byte that is not UTF-8 cannot make it throw.
-function M.truncate(s, n)
-  -- The byte where each character starts: any byte that is not a continuation byte.
-  local starts = 0
-  for i = 1, #s do
-    local b = s:byte(i)
-    if b < 0x80 or b > 0xbf then
-      starts = starts + 1
-      if starts == n then
-        -- Character n starts here; cut before it when more characters follow.
-        local rest = s:sub(i)
-        local more = rest:find("[^\128-\191]", 2)
-        if more == nil then
-          return s
-        end
-        return s:sub(1, i - 1) .. "…"
-      end
+--- The byte length of the character that starts at byte `i` of `s`: a valid UTF-8 sequence, else
+--- one byte (so a stray continuation byte counts as a character of its own).
+local function char_len(s, i)
+  local b = s:byte(i)
+  local len = (b >= 0xc2 and b < 0xe0 and 2)
+    or (b >= 0xe0 and b < 0xf0 and 3)
+    or (b >= 0xf0 and b < 0xf5 and 4)
+    or 1
+  for j = i + 1, i + len - 1 do
+    local c = s:byte(j)
+    if c == nil or c < 0x80 or c > 0xbf then
+      return 1
     end
   end
+  return len
+end
+
+--- At most `n` characters of `s`, the last one `…` when it was cut; never inside a UTF-8
+--- character. Every byte that does not continue a valid sequence counts as a character, so no
+--- character is over 4 bytes and the result is under 4 * n + 3 bytes. Counted in Lua, so a NUL
+--- or a byte that is not UTF-8 cannot make it throw.
+function M.truncate(s, n)
+  local i, count, cut_at = 1, 0, nil
+  while i <= #s do
+    count = count + 1
+    if count == n then
+      cut_at = i
+    elseif count > n then
+      return s:sub(1, (cut_at or 1) - 1) .. "…"
+    end
+    i = i + char_len(s, i)
+  end
   return s
+end
+
+--- Whether `s` can be copied into any shell command: no backslash, and none of `!` (history
+--- expansion in csh) or U+2018 to U+201B (single quotes in PowerShell).
+function M.shell_safe(s)
+  return not s:find("[\\!]")
+    and not s:find("\u{2018}", 1, true)
+    and not s:find("\u{2019}", 1, true)
+    and not s:find("\u{201a}", 1, true)
+    and not s:find("\u{201b}", 1, true)
 end
 
 --- `s` as one POSIX shell word: bare when it is plain and cannot be read as an option, else

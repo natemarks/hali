@@ -70,9 +70,9 @@ end
 
 local function not_cataloged(path)
   local safe = text.sanitize(path)
-  -- A control or invisible character, or a backslash (which some shells read even inside single
-  -- quotes): no command to copy, since it might not name this path.
-  if safe ~= path or path:find("\\", 1, true) then
+  -- A control or invisible character, or one that another shell reads inside single quotes (a
+  -- backslash, `!`, a typographic quote): no command to copy, since it might not name this path.
+  if safe ~= path or not text.shell_safe(path) then
     vim.notify(
       "hali: "
         .. safe
@@ -83,7 +83,10 @@ local function not_cataloged(path)
     return
   end
   vim.notify(
-    "hali: " .. path .. " is not cataloged. Catalog it with:\nhali add " .. text.shell_quote(path),
+    "hali: "
+      .. path
+      .. " is not cataloged. Catalog it with (POSIX shell):\nhali add "
+      .. text.shell_quote(path),
     vim.log.levels.INFO
   )
 end

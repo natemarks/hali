@@ -12,6 +12,8 @@ local LINE_CHARS = 120
 -- With a `[missing]`/`[stale]` marker after it, the title also fits in this many columns, so the
 -- marker stays within the first 140 even for wide characters.
 local MARKED_TITLE_COLUMNS = 120
+local RELATION_CHARS = 40
+local MARKED_LINE_COLUMNS = 140
 local MISSING_HINT =
   "Missing: the file is not at its recorded path. Run hali relink to find it, or hali relink <id> <new path>."
 local STALE_HINT =
@@ -198,17 +200,29 @@ function M.render(resource, opts)
       if type(path) == "string" then
         path = entry.home_relative(path)
       end
-      local line = table.concat({
-        "  " .. (relation.direction == "in" and "<-" or "->"),
-        " " .. sanitize(relation.relation),
-        "  " .. sanitize(other.title),
-        "  " .. sanitize(path),
-      })
+      local head = "  "
+        .. (relation.direction == "in" and "<-" or "->")
+        .. " "
+        .. text.truncate(sanitize(relation.relation), RELATION_CHARS)
+        .. "  "
+      local title = text.truncate(sanitize(other.title), LINE_CHARS)
+      local tail = "  " .. text.truncate(sanitize(path), LINE_CHARS)
       if other.missing == true then
-        add(line .. "  [missing]")
-        hl("HaliMissing", #line + 2, #line + 2 + #"[missing]")
+        -- The marker stays within the first 140 columns: the title is cut to fit, and the marker
+        -- comes before a path that would push it past.
+        title = fit_columns(
+          title,
+          math.max(MARKED_LINE_COLUMNS - #"  [missing]" - vim.fn.strdisplaywidth(head), 1)
+        )
+        local before = head .. title
+        if vim.fn.strdisplaywidth(before .. tail) + #"  [missing]" <= MARKED_LINE_COLUMNS then
+          before = before .. tail
+          tail = ""
+        end
+        add(before .. "  [missing]" .. tail)
+        hl("HaliMissing", #before + 2, #before + 2 + #"[missing]")
       else
-        add(line)
+        add(head .. title .. tail)
       end
     end
   end
