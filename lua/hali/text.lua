@@ -72,9 +72,33 @@ function M.sanitize(s)
   return table.concat(out)
 end
 
---- `s` as one POSIX shell word: bare when it is plain, else single-quoted (`'` as `'\''`).
+--- At most `n` characters of `s`, the last one `…` when it was cut; never inside a UTF-8
+--- character. Counted in Lua, so a NUL or a byte that is not UTF-8 cannot make it throw.
+function M.truncate(s, n)
+  -- The byte where each character starts: any byte that is not a continuation byte.
+  local starts = 0
+  for i = 1, #s do
+    local b = s:byte(i)
+    if b < 0x80 or b > 0xbf then
+      starts = starts + 1
+      if starts == n then
+        -- Character n starts here; cut before it when more characters follow.
+        local rest = s:sub(i)
+        local more = rest:find("[^\128-\191]", 2)
+        if more == nil then
+          return s
+        end
+        return s:sub(1, i - 1) .. "…"
+      end
+    end
+  end
+  return s
+end
+
+--- `s` as one POSIX shell word: bare when it is plain and cannot be read as an option, else
+--- single-quoted (`'` as `'\''`).
 function M.shell_quote(s)
-  if s:match("^[A-Za-z0-9._/-]+$") then
+  if s:match("^[A-Za-z0-9._/][A-Za-z0-9._/-]*$") then
     return s
   end
   return "'" .. s:gsub("'", "'\\''") .. "'"

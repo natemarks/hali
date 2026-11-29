@@ -60,15 +60,6 @@ local function cap_bytes(s, cap)
   return s:sub(1, cut)
 end
 
---- At most `FIELD_CAP` characters of `s`, the last one `…` when it was cut.
-local function cap_field(s)
-  s = tostring(s)
-  if vim.fn.strchars(s) <= FIELD_CAP then
-    return s
-  end
-  return vim.fn.strcharpart(s, 0, FIELD_CAP - 1) .. "…"
-end
-
 --- Each line of `s` sanitised (spec §9.3), the line breaks kept.
 local function sanitize_lines(s)
   local lines = vim.split(s, "\n", { plain = true })
@@ -81,8 +72,9 @@ end
 --- The text of an error envelope: message, fix, then the suggested command (shown, never run).
 --- Each field is sanitised, so the text is safe for a notification or a buffer.
 local function envelope_text(envelope)
+  -- Sanitised first, then capped in Lua: a NUL would make Vim's string functions throw.
   local function field(value)
-    return text.sanitize(cap_field(value))
+    return text.truncate(text.sanitize(tostring(value)), FIELD_CAP)
   end
   local lines = { "hali: " .. field(envelope.error.message) }
   if type(envelope.error.suggested_fix) == "string" then
