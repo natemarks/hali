@@ -381,11 +381,23 @@ describe("hali.card", function()
         end
         return n
       end
-      -- title, Types, Tags (id and label), Media type, Path, relation (title, path), catalog id,
-      -- issued, modified, attributed: every one of them is escaped.
-      assert.is_true(count(ESCAPED) >= 12, "escaped text found " .. count(ESCAPED) .. " times")
+      -- title, Types, Tags (id), Media type, Path, relation (title, path), catalog id,
+      -- issued, modified, attributed: every one of them is escaped. The tag label shares the
+      -- capped Tags line with the id, so it has its own render below.
+      assert.is_true(count(ESCAPED) >= 11, "escaped text found " .. count(ESCAPED) .. " times")
       -- the line break inside the path did not split the line
       assert.is_truthy(joined:find("Path        /tmp/" .. ESCAPED, 1, true))
+    end)
+
+    it("escapes a hostile tag label on a Tags line of its own", function()
+      local lines = render(H.show_resource(H.record({ tags = { { id = "t", label = BAD } } })))
+      local joined = table.concat(lines, "\n")
+      for _, raw in ipairs(RAW) do
+        if raw ~= "\n" then
+          assert.is_nil(joined:find(raw, 1, true), "a raw " .. vim.inspect(raw) .. " is left")
+        end
+      end
+      assert.is_truthy(joined:find("#t (" .. ESCAPED .. ")", 1, true))
     end)
 
     it("draws the hostile card in a buffer without error", function()
