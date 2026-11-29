@@ -1,4 +1,5 @@
--- The only module that starts a process, and only ever `hali find --json` or `hali show --json`.
+-- The only module that starts a process, and only ever `hali describe --json`, `hali find --json`
+-- (with at most one `--tag=<Concept id>` or `--type=<Type id>`) or `hali show --json`.
 local config = require("hali.config")
 local text = require("hali.text")
 
@@ -7,11 +8,29 @@ local M = {}
 --- The allow-list: for each subcommand the plugin may run, the argv after the command. A builder
 --- gets the caller's args and returns that argv, or nil and why the args are refused.
 local BUILD = {
-  find = function(args)
+  describe = function(args)
     if #args ~= 1 or vim.tbl_count(args) ~= 1 then
-      return nil, "hali: find takes no arguments here"
+      return nil, "hali: describe takes no arguments here"
     end
-    return { "find", "--json", "--limit", string.format("%d", config.get().max_results) }
+    return { "describe", "--json" }
+  end,
+  find = function(args)
+    local argv = { "find", "--json", "--limit", string.format("%d", config.get().max_results) }
+    if #args == 1 and vim.tbl_count(args) == 1 then
+      return argv
+    end
+    local flag = args.tag ~= nil and "tag" or "type"
+    local id = args[flag]
+    if #args ~= 1 or vim.tbl_count(args) ~= 2 or type(id) ~= "string" or id == "" then
+      return nil, "hali: find takes nothing here, or one Concept or Type id: a non-empty string"
+    end
+    -- A NUL would cut the C argument short, so the CLI would see another id.
+    if id:find("\0", 1, true) then
+      return nil, "hali: a " .. flag .. " id holds a NUL character: " .. text.sanitize(id)
+    end
+    -- One `--tag=<id>` token: an id that starts with `-` is never read as an option.
+    table.insert(argv, "--" .. flag .. "=" .. id)
+    return argv
   end,
   show = function(args)
     local ref = args[2]
@@ -25,6 +44,11 @@ local BUILD = {
 
 --- Whether decoded stdout is a result of the subcommand.
 local VALID = {
+  describe = function(data)
+    return type(data.concepts) == "table"
+      and type(data.types) == "table"
+      and type(data.relation_kinds) == "table"
+  end,
   find = function(data)
     return type(data.results) == "table"
   end,
@@ -110,7 +134,8 @@ local function handle(sub, result)
   return nil, data, nil
 end
 
---- Run a read-only hali subcommand asynchronously: `{ "find" }` or `{ "show", <ref> }`.
+--- Run a read-only hali subcommand asynchronously: `{ "describe" }`, `{ "find" }`,
+--- `{ "find", tag = <Concept id> }`, `{ "find", type = <Type id> }` or `{ "show", <ref> }`.
 --- `on_done(err, data, envelope)` always runs on the main loop: `err` is a message for the user
 --- (or nil), `data` the decoded JSON, `envelope` the decoded error envelope when there was one.
 --- Returns the `vim.system` handle, or nil when nothing was started.
@@ -123,7 +148,11 @@ function M.run(args, on_done)
   local sub = type(args) == "table" and args[1] or nil
   local build = type(sub) == "string" and BUILD[sub] or nil
   if build == nil then
-    refuse("hali: the plugin only runs find and show, not `" .. text.sanitize(tostring(sub)) .. "`")
+    refuse(
+      "hali: the plugin only runs describe, find and show, not `"
+        .. text.sanitize(tostring(sub))
+        .. "`"
+    )
     return nil
   end
   local tail, why = build(args)
