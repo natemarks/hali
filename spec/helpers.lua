@@ -17,6 +17,7 @@ local FAKE_ENV = {
   "HALI_FAKE_EXIT",
   "HALI_FAKE_SLEEP",
   "HALI_FAKE_LOG",
+  "HALI_FAKE_DONE",
   "HALI_FAKE_ROUTES",
 }
 local original_path = vim.env.PATH
@@ -121,6 +122,8 @@ function M.reset()
   M.routes_path = nil
   M.log_path = M.tmpdir() .. "/argv.log"
   vim.env.HALI_FAKE_LOG = M.log_path
+  M.done_path = M.tmpdir() .. "/done.log"
+  vim.env.HALI_FAKE_DONE = M.done_path
   M.reset_ui()
   -- After the pickers are closed: Telescope would redraw an open picker at the new size.
   vim.o.columns = original_columns
@@ -214,6 +217,28 @@ function M.argv_lines()
     return {}
   end
   return vim.fn.readfile(M.log_path)
+end
+
+--- The last arguments of the fake `hali` calls whose sleep ran to its end (a killed call leaves
+--- nothing here).
+function M.done_lines()
+  if vim.uv.fs_stat(M.done_path) == nil then
+    return {}
+  end
+  return vim.fn.readfile(M.done_path)
+end
+
+--- Wait until `ref` is in the fake's argv log as the last argument of a `show` call.
+function M.wait_shown(ref, timeout)
+  local ok = vim.wait(timeout or 3000, function()
+    for _, line in ipairs(M.argv_lines()) do
+      if line == M.show_line(ref) then
+        return true
+      end
+    end
+    return false
+  end, 20)
+  assert(ok, "show " .. ref .. " was never called: " .. vim.inspect(M.argv_lines()))
 end
 
 -- ---- notifications and vim.ui.open -------------------------------------------------------------

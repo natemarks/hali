@@ -12,3 +12,5 @@ tests/schema_contract.rs
 tests/snapshots/cli_open__show_readme_json.snap
 tests/snapshots/cli_resource__show_json_stale.snap
 tests/snapshots/cli_resource__show_unknown_resource_json_envelope.snap
+spec-goal/hardening_spec.lua
+spec-goal/preview_hardening_spec.lua

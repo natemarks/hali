@@ -57,8 +57,20 @@ Goal specs go in `spec-goal/` (the Makefile's `GOAL_TAG_PATHS := spec-goal` and 
 | 6a | The new goldens come from the real CLI and pass schema validation | `tests/schema_contract.rs` with the two stdout goldens mapped to `show` (the envelope maps to `error` automatically) | fixture, green on arrival |
 | 6b | The fake serves a golden per argv (route by subcommand and last argument, `*` wildcard), falling back to `HALI_FAKE_*` | exercised by 3b, 3g, 4a, 4b | — |
 | 7 | The #29 suite still passes (`spec/` at 80 columns) | `.goal/checks/02-lua-suite.sh` (`make lua-test`) | green today (guard) |
-| 8 | The goal specs pass | `.goal/checks/01-lua-goal.sh` (per-file Failed 0 / Errors 0, 5 files) | `Failed : n` > 0 |
+| 8 | The goal specs pass | `.goal/checks/01-lua-goal.sh` (per-file Failed 0 / Errors 0, 7 files) | `Failed : n` > 0 |
 | 9 | Spec text matches: §12 `lua/hali/` lists `card, preview, info, text` and only `health planned (#32)`; §10.3's preview sentence names the bounded read and drops "Telescope's file previewer"; §10.4 Calls names `hali show --json -- <id or path>` | `.goal/checks/03-docs.sh` (grep `docs/spec.md`) | grep finds `card, health planned (#30, #32)` and `(Telescope's file previewer)` |
+| 10 | (S1) A path with a backslash gets no `hali add` command in `:Hali info` (sanitised path, "by hand" text); a path with `'` but no backslash still round-trips through `sh` | `spec-goal/hardening_spec.lua` | the note holds `hali add '…'` |
+| 11 | (S4) A NUL in an envelope field: `cli.run` calls `on_done` with `hali: a\u{0}b`; the preview draws `unavailable` inline and a reselect asks again; `:Hali info` gives the ERROR notification | `hardening_spec.lua`, `spec-goal/preview_hardening_spec.lua` | `on_done` never called (E976 in `strchars`) |
+| 12 | (S5) A record path with a NUL is not previewed and the file before the NUL is not read | `preview_hardening_spec.lua` | the preview shows `SECRET` |
+| 13 | (S7, R3) Title and tags lines cut at 120 characters with `…`, after sanitising, on a character boundary; `[missing]`/`[stale]` within 140 columns; the info float has `wrap=false` and a row per line | `hardening_spec.lua`, `preview_hardening_spec.lua` | lines are 200+ characters; `wrap` is true |
+| 14 | (S2) `preview.lua` opens with `O_NOCTTY` and `O_NONBLOCK` (source scan) | `preview_hardening_spec.lua` | no `O_NOCTTY` |
+| 15 | (S6, R5) 256 KiB exactly: no marker; +1 byte: 256 KiB and the marker; a cut inside a 2, 3 or 4-byte character lands on a character boundary; a file that grew after `fstat` (stubbed size) still gets the marker. A regular file cannot grow during the read deterministically, so growth is simulated by a stub of `uv.fs_fstat` | `preview_hardening_spec.lua` | partial bytes before the marker; no marker with a stale size |
+| 16 | (R1) The in-flight `show` is killed on a selection change and on picker close (the fake's `HALI_FAKE_DONE` file is written only when its sleep ends; dropping `handle:kill` fails both, mutation-checked) | `preview_hardening_spec.lua` | guard: green today |
+| 17 | (R2) A late failing or succeeding read of A does not kill B's `show` nor draw A (reads held by a stub of `uv.fs_read`); a second picker starts with an empty cache (trivially true while the cache is per `new()` closure) | `preview_hardening_spec.lua` | guard: green today |
+| 18 | (R4) `:Hali info` with `show` sleeping 0.5 s, then `:enew` or `:new`: no float, focus kept; the not-cataloged INFO and the ERROR notifications are still delivered | `hardening_spec.lua` | float opens (focus stolen); the two notification cases are guards |
+| 19 | (R7) README names only `:Hali find` and `:Hali info` and mentions the preview and the metadata card | `.goal/checks/03-docs.sh` | README names concepts, types, related |
+| 20 | (R8) Spec §10.3 documents the `:Hali info` float: `q`, `<Esc>`, rounded border, 50 relations, `loading…`, `unavailable`, `15 s` | `.goal/checks/03-docs.sh` | none of them is in §10.3 |
+| 21 | (S8) `text.shell_quote("-x")` is `'-x'`; a plain absolute path stays bare | `hardening_spec.lua` | `-x` bare |
 
 ## Approach
 
