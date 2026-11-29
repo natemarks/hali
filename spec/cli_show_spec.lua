@@ -157,7 +157,6 @@ describe("cli.run show", function()
         "forget",
         "refresh",
         "relink",
-        "describe",
         "query",
         "validate",
         "--dry-run",

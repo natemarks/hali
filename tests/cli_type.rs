@@ -447,6 +447,11 @@ mod goal {
         let env = Env::new();
         let out = env.run(["--json", "find", "--type", "Document", "--sort", "title"]);
         snapshot_stdout("cli_type__find_type_json", &out);
+        // The Type hierarchy the Neovim plugin's tree is built from (#31).
+        snapshot_stdout(
+            "cli_type__describe_types_json",
+            &env.run(["--json", "describe"]),
+        );
     }
 
     // ---- type add and list --------------------------------------------------------------------

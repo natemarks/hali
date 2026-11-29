@@ -29,6 +29,9 @@ mod goal {
         // The Neovim plugin's goldens (#30): a Stale and a non-editable `show`.
         ("cli_resource__show_json_stale", "show"),
         ("cli_open__show_readme_json", "show"),
+        // The Neovim plugin's goldens (#31): a Concept and a Type hierarchy.
+        ("cli_find__describe_tags_json", "describe"),
+        ("cli_type__describe_types_json", "describe"),
     ];
 
     /// Snapshots written by the active goal (#10). A build without the goal feature does not

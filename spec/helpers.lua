@@ -311,6 +311,10 @@ function M.wait_for_picker(count, timeout)
   local state = require("telescope.actions.state")
   local picker
   local ok = vim.wait(timeout or 5000, function()
+    -- An error was shown: no picker is coming, so stop waiting (and say what was shown).
+    if M.notes_text(vim.log.levels.ERROR) ~= "" then
+      return true
+    end
     local buf = M.picker_buf()
     if buf == nil then
       return false
@@ -325,6 +329,8 @@ function M.wait_for_picker(count, timeout)
     end
     return n == count
   end, 20)
+  local errors = M.notes_text(vim.log.levels.ERROR)
+  assert(errors == "", "an error was shown instead of the picker: " .. errors)
   assert(ok, "the picker did not open with " .. tostring(count) .. " results")
   return picker
 end
@@ -383,6 +389,81 @@ function M.act(record, key, count)
   local picker = M.wait_for_picker(count)
   M.select(picker, record.id)
   M.press(key)
+end
+
+-- ---- the vocabulary pickers, `describe` and related (#31) ---------------------------------------
+
+--- The argv line the fake logs for `find` with the default limit and one more token:
+--- `H.find_line("--tag=mammal")`.
+function M.find_line(flag)
+  return M.FIND_LINE .. "\t" .. flag
+end
+
+--- The stdout of a `describe --json` answer (JSON text, for `stdout_text`) with the given
+--- Concepts and Types; its relation kinds are those of the empty golden.
+function M.describe(concepts, types)
+  local base = M.snap_json("cli_describe__describe_json_empty")
+  return vim.json.encode({
+    schema_version = 1,
+    core_version = base.core_version,
+    store = base.store,
+    counts = {
+      resources = 0,
+      concepts = #(concepts or {}),
+      types = #(types or {}),
+      relation_kinds = #base.relation_kinds,
+      relations = 0,
+    },
+    concepts = concepts or {},
+    types = types or {},
+    relation_kinds = base.relation_kinds,
+  }) .. "\n"
+end
+
+--- A Concept as `describe` lists it.
+function M.concept(id, label, broader, alt_labels)
+  return { id = id, label = label or id, alt_labels = alt_labels or {}, broader = broader or {} }
+end
+
+--- A Type as `describe` lists it.
+function M.type_node(id, label, parents)
+  return { id = id, label = label or id, parents = parents or {} }
+end
+
+--- The text of every entry of a picker, in the order Telescope shows them.
+function M.displays(picker)
+  local texts = {}
+  for i = 1, picker.manager:num_results() do
+    local entry = picker.manager:get_entry(i)
+    table.insert(texts, (entry:display()))
+  end
+  return texts
+end
+
+--- Put the cursor of the picker on the first entry whose text is `text`; return its index.
+function M.select_row(picker, text)
+  for i = 1, picker.manager:num_results() do
+    if (picker.manager:get_entry(i):display()) == text then
+      picker:set_selection(picker:get_row(i))
+      local selected = require("telescope.actions.state").get_selected_entry()
+      assert(selected and (selected:display()) == text, "could not select " .. text)
+      return i
+    end
+  end
+  error("no picker entry shown as " .. vim.inspect(text) .. ": " .. vim.inspect(M.displays(picker)))
+end
+
+--- Forget every route, so the next `route` starts a new list.
+function M.clear_routes()
+  M.routes_path = nil
+  vim.env.HALI_FAKE_ROUTES = nil
+end
+
+--- Edit a real file in the current window; return its path as Neovim names it.
+function M.edit(path, text)
+  M.write(path, text or "hello\n")
+  vim.cmd("edit " .. vim.fn.fnameescape(path))
+  return vim.api.nvim_buf_get_name(0)
 end
 
 -- ---- show routes, the wide screen, previews and the info float (#30) ---------------------------
