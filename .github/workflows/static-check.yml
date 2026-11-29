@@ -45,7 +45,7 @@ jobs:
         run: cargo install cargo-audit --locked --version 0.22.2
 
       - name: Install stylua
-        run: cargo install stylua --locked --version 2.6.0
+        run: cargo install stylua --locked --version 2.6.0 --features luajit
 
       - name: Run static checks
         run: make static-check

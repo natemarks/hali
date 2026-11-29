@@ -28,7 +28,7 @@ shellcheck: ## check shell scripts (the release scripts and install.sh at defaul
 
 # Lua (the Neovim plugin): stylua is pinned; lua-test needs Neovim 0.12 and stays out of the gate.
 STYLUA_VERSION := 2.6.0
-STYLUA_GUARD = test "$$(stylua --version 2>/dev/null)" = "stylua $(STYLUA_VERSION)" || { echo "error: stylua $(STYLUA_VERSION) is required (cargo install stylua --locked --version $(STYLUA_VERSION))" >&2; exit 1; }
+STYLUA_GUARD = test "$$(stylua --version 2>/dev/null)" = "stylua $(STYLUA_VERSION)" || { echo "error: stylua $(STYLUA_VERSION) is required (cargo install stylua --locked --version $(STYLUA_VERSION) --features luajit; .stylua.toml says syntax = LuaJIT)" >&2; exit 1; }
 
 stylua: ## format the Lua files with stylua 2.6.0
 	@$(STYLUA_GUARD)
