@@ -9,9 +9,6 @@ local TITLE_CHARS = 60
 
 --- Open the picker over the relations of the current buffer's Resource.
 function M.show()
-  if not require("hali.pickers").have_telescope() then
-    return
-  end
   local buf = vim.api.nvim_get_current_buf()
   local path = info.buffer_path(buf)
   if path == nil then
@@ -40,6 +37,7 @@ function M.show()
     end
     require("hali.pickers").resources(relations, {
       entry_maker = require("hali.entry").related,
+      related = true,
       prompt_title = "Hali: related to " .. title,
     })
   end)

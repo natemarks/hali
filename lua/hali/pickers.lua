@@ -1,22 +1,21 @@
--- Telescope pickers over Resources, and over the Concept or Type tree.
+-- The pickers over Resources, and over the Concept or Type tree: Telescope when it can be
+-- loaded, else the `vim.ui.select` menus of `hali.select`.
 local M = {}
 
---- Whether Telescope can be loaded; an ERROR when it cannot.
+--- Whether Telescope can be loaded.
 function M.have_telescope()
-  if pcall(require, "telescope") then
-    return true
-  end
-  vim.notify("hali: the pickers need telescope.nvim", vim.log.levels.ERROR)
-  return false
+  return (pcall(require, "telescope"))
 end
 
 local have_telescope = M.have_telescope
 
 --- A fuzzy picker over find records. `opts.entry_maker` turns an item of `results` into an
---- entry whose value is a find record (default `entry.make`).
+--- entry whose value is a find record (default `entry.make`); `opts.related` says the items are
+--- `show`'s relations (for the fallback lines).
 function M.resources(results, opts)
   opts = opts or {}
   if not have_telescope() then
+    require("hali.select").resources(results, opts)
     return
   end
   local actions = require("telescope.actions")
@@ -63,6 +62,7 @@ end
 --- "type"; `<CR>`, `<C-v>`, `<C-x>` and `<C-t>` close it and call `opts.on_select(node)`.
 function M.vocabulary(rows, opts)
   if not have_telescope() then
+    require("hali.select").vocabulary(rows, opts)
     return
   end
   local actions = require("telescope.actions")
