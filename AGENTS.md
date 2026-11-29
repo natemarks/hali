@@ -17,7 +17,7 @@ Specified in `docs/spec.md` §13.2. `make help` lists what exists so far. Pre-co
 
 | Command | Use |
 |---|---|
-| `make static` | All checks with auto-format. Run before considering a change done. Needs `stylua` 2.6.0 (`cargo install stylua --locked --version 2.6.0`). |
+| `make static` | All checks with auto-format. Run before considering a change done. Needs `stylua` 2.6.0 built with LuaJIT syntax (`cargo install stylua --locked --version 2.6.0 --features luajit`), since `.stylua.toml` says `syntax = "LuaJIT"`. |
 | `make static-check` | What CI runs (check-only). |
 | `make unit` | `cargo test --features test-hooks`: every test that needs no outside software. |
 | `make unit-update-golden` | Accept changed `insta` snapshots, after reviewing them. |
