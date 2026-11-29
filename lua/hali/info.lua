@@ -68,7 +68,9 @@ local function open_float(resource)
   })
 end
 
-local function not_cataloged(path)
+--- The notification for a file that is not cataloged: the `hali add` command to copy (shown,
+--- never run), or why there is none. Shared with `:Hali related`.
+function M.not_cataloged(path)
   local safe = text.sanitize(path)
   -- A control or invisible character, or one that another shell reads inside single quotes (a
   -- backslash, `!`, a typographic quote): no command to copy, since it might not name this path.
@@ -113,7 +115,7 @@ function M.show()
   require("hali.cli").run({ "show", path }, function(err, data, envelope)
     if err then
       if envelope and envelope.error.rule == "UNKNOWN_RESOURCE" then
-        not_cataloged(path)
+        M.not_cataloged(path)
       else
         vim.notify(err, vim.log.levels.ERROR)
       end

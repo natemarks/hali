@@ -1,10 +1,31 @@
--- hali.nvim: find Resources from Neovim and show their metadata. Read-only: it only ever runs
--- `hali find` and `hali show`.
+-- hali.nvim: find Resources from Neovim, browse its Concepts, Types and relations, and show
+-- their metadata. Read-only: it only ever runs `hali describe`, `hali find` and `hali show`.
 local M = {}
 
 --- `opts`: `cmd` (string or list, default "hali") and `max_results` (default 5000).
 function M.setup(opts)
   require("hali.config").setup(opts)
+end
+
+--- The Resources picker over a find result titled `title`: `empty` (INFO) when it holds none,
+--- and a WARN when it was truncated.
+function M.show_results(data, title, empty)
+  local results = data.results
+  if #results == 0 then
+    vim.notify(empty, vim.log.levels.INFO)
+    return
+  end
+  if data.truncated then
+    vim.notify(
+      string.format(
+        "hali: showing %d of %d Resources; raise max_results in setup()",
+        #results,
+        data.total or #results
+      ),
+      vim.log.levels.WARN
+    )
+  end
+  require("hali.pickers").resources(results, { prompt_title = title })
 end
 
 --- Open the picker over every Resource.
@@ -14,23 +35,23 @@ function M.find()
       vim.notify(err, vim.log.levels.ERROR)
       return
     end
-    local results = data.results
-    if #results == 0 then
-      vim.notify("hali: no Resources", vim.log.levels.INFO)
-      return
-    end
-    if data.truncated then
-      vim.notify(
-        string.format(
-          "hali: showing %d of %d Resources; raise max_results in setup()",
-          #results,
-          data.total or #results
-        ),
-        vim.log.levels.WARN
-      )
-    end
-    require("hali.pickers").resources(results, { prompt_title = "Hali: Resources" })
+    M.show_results(data, "Hali: Resources", "hali: no Resources")
   end)
+end
+
+--- Open the Concept tree; a Concept opens its Resources.
+function M.concepts()
+  require("hali.vocab").concepts()
+end
+
+--- Open the Type tree; a Type opens its Resources.
+function M.types()
+  require("hali.vocab").types()
+end
+
+--- Open the picker over the Resources related to the current buffer's Resource.
+function M.related()
+  require("hali.related").show()
 end
 
 --- Show the current buffer's Resource as a floating metadata card.
@@ -38,13 +59,19 @@ function M.info()
   require("hali.info").show()
 end
 
-M.subcommands = { find = M.find, info = M.info }
+M.subcommands = {
+  find = M.find,
+  concepts = M.concepts,
+  types = M.types,
+  related = M.related,
+  info = M.info,
+}
 
 --- The `:Hali <subcommand>` entry point.
 function M.command(fargs)
   local run = M.subcommands[fargs[1] or ""]
   if run == nil then
-    vim.notify("hali: usage: :Hali find|info", vim.log.levels.ERROR)
+    vim.notify("hali: usage: :Hali find|concepts|types|related|info", vim.log.levels.ERROR)
     return
   end
   run()
