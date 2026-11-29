@@ -21,7 +21,7 @@ function M.resources(results, opts)
       prompt_title = opts.prompt_title or "Hali",
       finder = finders.new_table({ results = results, entry_maker = entry.make }),
       sorter = conf.generic_sorter({}),
-      previewer = false,
+      previewer = require("hali.preview").new(),
       attach_mappings = function(prompt_bufnr, map)
         local function act(how)
           return function()
