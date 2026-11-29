@@ -114,6 +114,30 @@ make --no-print-directory help 2> /dev/null | grep -Eq '^lua-install-test:' ||
 grep -Fq "| \`make lua-install-test\`" AGENTS.md || missing "AGENTS.md: no command table row for make lua-install-test"
 grep -Fq "\`make lua-install-test\`" AGENTS.md || missing "AGENTS.md: make lua-install-test is not named"
 
+# ---- review findings: hali-security, and the release-tag wording ------------------------------
+
+# doc/hali.txt `hali-security` must not claim that every CLI string is escaped: spec 10.1 says
+# the Telescope Resource lines are not yet escaped, and open.run notifies raw paths.
+security="$(section doc/hali.txt '\*hali-security\*' '^ vim:')"
+flat="$(tr '\n' ' ' <<< "$security" | tr -s ' ')"
+[ -n "$security" ] || missing "doc/hali.txt: no hali-security section"
+if grep -Fq "Every string from the CLI is escaped" <<< "$flat"; then
+    missing "doc/hali.txt hali-security still says \"Every string from the CLI is escaped\" (spec 10.1: Telescope Resource lines and path notifications are not yet escaped)"
+fi
+for needle in "not yet escaped" "Telescope" "notification"; do
+    grep -Fq -- "$needle" <<< "$flat" ||
+        missing "doc/hali.txt hali-security does not name the exception (no \"$needle\"): Telescope entry lines and path notifications are not yet escaped"
+done
+
+# The install lines follow release tags; they do not wait for one named release.
+for file in README.md doc/hali.txt; do
+    if grep -Fq "once \`v0.1.0\` is tagged" "$file"; then
+        missing "$file says the install lines resolve \"once \`v0.1.0\` is tagged\": say a v0.x release tag"
+    fi
+    grep -Fq "\`v0.x\`" "$file" || missing "$file: no \`v0.x\` release tag wording"
+    tr '\n' ' ' < "$file" | tr -s ' ' | grep -Fq 'release tag' || missing "$file: does not say \"release tag\""
+done
+
 if [ "$failed" -ne 0 ]; then
     exit 1
 fi

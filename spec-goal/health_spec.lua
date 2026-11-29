@@ -221,6 +221,94 @@ describe(":checkhealth hali", function()
     end)
   end)
 
+  describe("what the checkhealth lines are made of (review)", function()
+    --- The text after the level marker of the ERROR item that holds `needle`.
+    local function error_text(lines, needle)
+      local line = H.health_line(lines, "ERROR", needle)
+      return line and line:match("ERROR%s+(.*)$")
+    end
+
+    it("shows exactly the mismatch line for a real schema_version mismatch (exit 0)", function()
+      H.setup({ cmd = "hali" })
+      H.serve({ stdout_text = describe_with(2) })
+      local lines = H.checkhealth()
+      assert.equal(
+        "hali: the hali CLI speaks schema_version 2 and this plugin reads 1: upgrade the plugin",
+        error_text(lines, "upgrade the plugin"),
+        table.concat(lines, "\n")
+      )
+      H.reset_ui()
+      H.serve({ stdout_text = describe_with(0) })
+      lines = H.checkhealth()
+      assert.equal(
+        "hali: the hali CLI speaks schema_version 0 and this plugin reads 1: upgrade the hali CLI",
+        error_text(lines, "upgrade the hali CLI"),
+        table.concat(lines, "\n")
+      )
+    end)
+
+    it("does not take an error envelope that mimics the mismatch text for a mismatch", function()
+      H.setup({ cmd = "hali" })
+      local envelope = H.snap_json(LOCKED)
+      envelope.error.message =
+        "the hali CLI speaks schema_version 2 and this plugin reads 1: upgrade the plugin"
+      H.serve({ stderr_text = vim.json.encode(envelope) .. "\n", exit = 3 })
+      local lines = H.checkhealth()
+      local text = table.concat(lines, "\n")
+      assert.is_truthy(
+        H.health_line(
+          lines,
+          "ERROR",
+          "`hali describe --json` failed: hali: the hali CLI speaks schema_version 2"
+        ),
+        text
+      )
+    end)
+
+    it("shows a hostile name that is not an executable, escaped", function()
+      H.setup({ cmd = "/tmp/x\u{202e}/hali\n" })
+      local lines = H.checkhealth()
+      local text = table.concat(lines, "\n")
+      assert.is_truthy(
+        H.health_line(lines, "ERROR", "`/tmp/x\\u{202e}/hali\\u{a}` is not an executable"),
+        text
+      )
+      assert.is_nil(text:find("\u{202e}", 1, true), "a raw bidi control was shown")
+      assert.same({}, H.argv_lines())
+    end)
+
+    it("shows the name and the path of an executable escaped", function()
+      local dir = H.tmpdir() .. "/we\u{202e}ird"
+      vim.fn.mkdir(dir, "p")
+      assert(vim.uv.fs_symlink(H.fake, dir .. "/hali"))
+      H.setup({ cmd = dir .. "/hali" })
+      H.serve({ stdout = DESCRIBE })
+      local lines = H.checkhealth()
+      local text = table.concat(lines, "\n")
+      assert.is_truthy(H.health_line(lines, "OK", "we\\u{202e}ird/hali` is "), text)
+      assert.is_nil(text:find("\u{202e}", 1, true), "a raw bidi control was shown")
+    end)
+
+    it("says describe gave no answer when the CLI ignores the termination signal", function()
+      local script = H.write(H.tmpdir() .. "/stubborn", "#!/bin/sh\ntrap '' TERM\nsleep 4\n")
+      vim.uv.fs_chmod(script, 493)
+      H.setup({ cmd = script })
+      require("hali.cli").timeout_ms = 200
+      local started = vim.uv.hrtime()
+      local lines = H.checkhealth()
+      local seconds = (vim.uv.hrtime() - started) / 1e9
+      assert.is_truthy(
+        H.health_line(
+          lines,
+          "ERROR",
+          "`hali describe --json` failed: hali: describe gave no answer"
+        ),
+        table.concat(lines, "\n")
+      )
+      assert.is_true(seconds < 3.5, "took " .. seconds .. " s")
+    end)
+  end)
+
   describe("the optional plugins (2e)", function()
     it("warns that the pickers use vim.ui.select when Telescope is missing", function()
       H.setup({ cmd = "hali" })

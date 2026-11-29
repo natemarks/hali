@@ -12,9 +12,56 @@
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h:h")
 local result_path = vim.env.HALI_INSTALL_RESULT
 
-if result_path == nil or result_path == "" then
-  io.stderr:write("HALI_INSTALL_RESULT must name the result file\n")
-  vim.cmd("cquit 2")
+-- ---- refuse to run outside the runner's scratch directory, before anything is written ----------
+
+--- The scratch directory of `path`: itself or its nearest ancestor named `hali-install-test.*`.
+local function scratch_of(path)
+  path = vim.fs.normalize(path)
+  if vim.fs.basename(path):find("^hali%-install%-test%.") then
+    return path
+  end
+  for parent in vim.fs.parents(path) do
+    if vim.fs.basename(parent):find("^hali%-install%-test%.") then
+      return parent
+    end
+  end
+  return nil
+end
+
+--- A reason to refuse, or nil: every variable is set, and all lie under ONE scratch directory.
+local function refusal()
+  local scratch
+  for _, var in ipairs({
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "XDG_CACHE_HOME",
+    "GIT_CONFIG_GLOBAL",
+    "HALI_INSTALL_RESULT",
+  }) do
+    local value = vim.env[var]
+    if value == nil or value == "" then
+      return var .. " is not set (run it through make lua-install-test)"
+    end
+    local dir = scratch_of(value)
+    if dir == nil then
+      return var .. " is not under a scratch directory named hali-install-test.*: " .. value
+    end
+    if scratch ~= nil and dir ~= scratch then
+      return var .. " is under " .. dir .. ", not under " .. scratch .. " like the others"
+    end
+    scratch = dir
+  end
+  return nil
+end
+
+do
+  local why = refusal()
+  if why ~= nil then
+    io.stderr:write("refusing to run: " .. why .. "\n")
+    vim.cmd("cquit 2")
+    return
+  end
 end
 
 local failures = {}
@@ -31,7 +78,17 @@ local function check(condition, message)
 end
 
 local function finish()
-  local lines = #failures == 0 and { "ok" } or failures
+  local lines = { "ok" }
+  if #failures > 0 then
+    -- One reason can span lines, and a "\n" inside a list item would be written as a NUL byte
+    -- (grep then says "binary file matches"): split, and show a NUL as text.
+    lines = {}
+    for _, failure in ipairs(failures) do
+      for _, line in ipairs(vim.split(failure, "\n", { plain = true })) do
+        table.insert(lines, (line:gsub("%z", "\\0")))
+      end
+    end
+  end
   vim.fn.writefile(lines, result_path)
   vim.cmd("qall!")
 end
@@ -44,21 +101,9 @@ local function guarded(fn)
   end
 end
 
--- ---- refuse to run outside an isolated environment ---------------------------------------------
+-- ---- the rest of the isolation ----------------------------------------------------------------
 
 local function isolated()
-  for _, name in ipairs({
-    "XDG_CONFIG_HOME",
-    "XDG_DATA_HOME",
-    "XDG_STATE_HOME",
-    "XDG_CACHE_HOME",
-    "GIT_CONFIG_GLOBAL",
-  }) do
-    if vim.env[name] == nil or vim.env[name] == "" then
-      fail("refusing to run: " .. name .. " is not set (run it through make lua-install-test)")
-      return false
-    end
-  end
   if vim.env.GIT_ALLOW_PROTOCOL ~= "file" then
     fail("refusing to run: GIT_ALLOW_PROTOCOL must be file, so nothing reaches the network")
     return false
@@ -135,6 +180,15 @@ local function assertions()
         ":help " .. topic .. " opened " .. name .. ", not the installed doc"
       )
       check(vim.bo.filetype == "help", ":help " .. topic .. " did not open a help buffer")
+      -- The tag is in the installed doc/tags (from a help buffer, taglist reads the help tags).
+      local tag = topic == "hali" and "^hali$" or "^:Hali$"
+      local found = false
+      for _, entry in ipairs(vim.fn.taglist(tag)) do
+        if real(entry.filename) == install_dir .. "/doc/hali.txt" then
+          found = true
+        end
+      end
+      check(found, "no tag " .. tag .. " from the installed " .. install_dir .. "/doc/tags")
       vim.cmd("helpclose")
     end
   end

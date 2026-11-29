@@ -9,3 +9,4 @@ spec-goal/select_spec.lua
 spec-goal/neovim_version_spec.lua
 spec-goal/packspec_spec.lua
 spec-goal/helpdoc_spec.lua
+spec-goal/select_ordering_spec.lua

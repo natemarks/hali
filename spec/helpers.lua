@@ -726,6 +726,14 @@ function M.capture_select()
     assert(call.items[index] ~= nil, "no menu item " .. index)
     call.on_choice(call.items[index], index)
   end
+  --- `choose`, then let one tick pass: a menu runs what was chosen after the select UI is closed
+  --- (`vim.schedule`), so its effect is there only after this.
+  function capture.pick(call, index)
+    capture.choose(call, index)
+    vim.wait(50, function()
+      return false
+    end, 10)
+  end
   function capture.cancel(call)
     call.on_choice(nil, nil)
   end

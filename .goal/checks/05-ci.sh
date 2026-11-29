@@ -27,6 +27,10 @@ job="$(awk '
 ' "$workflow")"
 [ -n "$job" ] || missing "$workflow: no lua-test job"
 
+# A hung job is cut off: the lua-test job has its own timeout.
+grep -Eq '^[[:space:]]+timeout-minutes:[[:space:]]*15[[:space:]]*$' <<< "$job" ||
+    missing "$workflow: the lua-test job has no 'timeout-minutes: 15'"
+
 setup_line="$(grep -n 'rhysd/action-setup-vim@' <<< "$job" | head -n 1 | cut -d: -f1)"
 install_line="$(grep -nE '^[[:space:]]*run:[[:space:]]*make lua-install-test[[:space:]]*$' <<< "$job" | head -n 1 | cut -d: -f1)"
 [ -n "$install_line" ] || missing "$workflow: the lua-test job has no step running 'make lua-install-test'"

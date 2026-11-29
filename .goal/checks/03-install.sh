@@ -24,7 +24,15 @@ grep -Eq '^\.PHONY:.*\blua-install-test\b' Makefile || missing "lua-install-test
 
 before="$(git status --porcelain)"
 log="$(mktemp)"
-trap 'rm -f "$log"' EXIT
+copy=""
+trap 'rm -f "$log"; [ -z "$copy" ] || rm -rf -- "$copy"' EXIT
+# Never run lazy.nvim in a developer's own lazy dir: it writes doc/tags there (09 checks that
+# the runner itself does not). A named dir is used through a throwaway copy.
+if [ -n "${HALI_LAZY_DIR:-}" ] && [ -d "$HALI_LAZY_DIR" ]; then
+    copy="$(mktemp -d)"
+    cp -R "$HALI_LAZY_DIR/." "$copy/"
+    export HALI_LAZY_DIR="$copy"
+fi
 if timeout 300 make --no-print-directory lua-install-test < /dev/null > "$log" 2>&1; then
     status=0
 else
