@@ -27,6 +27,10 @@ jobs:
       - name: Run plugin specs
         run: make lua-test
 
+      # Runs lazy.nvim (pinned by LAZY_REV) and vim.pack, offline but for that one fetch.
+      - name: Run install smoke tests
+        run: make lua-install-test
+
   static-check:
     runs-on: ubuntu-latest
     steps:
