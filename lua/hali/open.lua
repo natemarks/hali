@@ -18,6 +18,19 @@ for _, media_type in ipairs({
   "application/x-iso9660-appimage",
   "application/x-java-archive",
   "application/java-archive",
+  "application/x-sh",
+  "text/x-sh",
+  "text/x-shellscript",
+  "application/x-msdos-program",
+  "application/x-ms-ne-executable",
+  "application/x-java-jnlp-file",
+  "application/vnd.flatpak",
+  "application/vnd.flatpak.ref",
+  "application/vnd.flatpak.repo",
+  "application/vnd.debian.binary-package",
+  "application/x-rpm",
+  "application/vnd.snap",
+  "application/x-mswinurl",
 }) do
   LAUNCHABLE[media_type] = true
 end
@@ -28,18 +41,28 @@ local function warn(msg)
   vim.notify(msg, vim.log.levels.WARN)
 end
 
+--- The bare media type: parameters dropped, trimmed, lower-cased; "" when absent or not a string.
+local function essence(media_type)
+  if type(media_type) ~= "string" then
+    return ""
+  end
+  return vim.trim((media_type:gsub(";.*$", ""))):lower()
+end
+
 local function system_open(record)
-  if LAUNCHABLE[(record.media_type or ""):lower()] then
+  local media_type = essence(record.media_type)
+  if LAUNCHABLE[media_type] then
     warn(
       "hali: not opening "
         .. record.path
         .. " ("
-        .. record.media_type
+        .. media_type
         .. ") with the system opener: it could start a program"
     )
     return
   end
-  local _, err = vim.ui.open(record.path)
+  -- A file:// URI, so the opener has no `$VAR` or `~` to expand in the path.
+  local _, err = vim.ui.open(vim.uri_from_fname(record.path))
   if err then
     warn("hali: could not open " .. record.path .. ": " .. tostring(err))
   end
@@ -47,6 +70,11 @@ end
 
 --- `how`: edit | split | vsplit | tab | system | yank.
 function M.run(record, how)
+  -- Only an absolute path: anything else could be read as `+cmd`, `++opt`, a URL or a flag.
+  if type(record.path) ~= "string" or record.path:sub(1, 1) ~= "/" then
+    warn("hali: not opening " .. vim.inspect(record.path) .. ": not an absolute path")
+    return
+  end
   if how == "yank" then
     vim.fn.setreg(vim.v.register, record.path)
     vim.notify("hali: yanked " .. record.path, vim.log.levels.INFO)

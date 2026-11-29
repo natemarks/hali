@@ -241,7 +241,7 @@ Sources:
 - txt and md are the tested and documented targets; JSON, TOML, shell scripts, source code and so on also open in Neovim.
 
 ### 5.3 Who opens
-The **Neovim plugin** opens files: `:edit` when `editable`, `vim.ui.open` (a detached `xdg-open`) otherwise. **The CLI never launches editors or GUI apps** (there is no `hali open` in v1). Whatever `editable` says, the plugin never hands a launchable media type to the OS opener: `application/x-desktop`, executables (`application/x-executable`, `application/x-pie-executable`, `application/x-sharedlib`, Windows `.exe`/`.dll`/`.msi`/`.lnk` types, AppImage), shell scripts (`application/x-shellscript`) and Java archives. It refuses with a warning; `<CR>` on an editable one still edits it.
+The **Neovim plugin** opens files: `:edit` when `editable`, `vim.ui.open` (a detached `xdg-open`) otherwise. **The CLI never launches editors or GUI apps** (there is no `hali open` in v1). Whatever `editable` says, the plugin never hands a launchable media type to the OS opener: `application/x-desktop`, executables (`application/x-executable`, `application/x-pie-executable`, `application/x-sharedlib`, AppImage), shell scripts (`application/x-shellscript`, `application/x-sh`, `text/x-sh`, `text/x-shellscript`), Wine/Windows executables and shortcuts (`.exe`/`.dll`/`.com`/`.msi`/`.lnk`/`.url` types), Flatpak, Snap, deb and rpm packages, and Java launchers (archives and `.jnlp`). The media type is compared without parameters, surrounding whitespace or case. It refuses with a warning; `<CR>` on an editable one still edits it. The plugin acts only on an absolute path (one starting with `/`; anything else is refused with a warning) and hands `vim.ui.open` its `file://` URI, so nothing in the path is expanded.
 
 ---
 
@@ -627,7 +627,7 @@ hali/
 ├── tests/                   # cargo integration tests: real binary on temp stores
 │   └── snapshots/           # insta golden files
 ├── plugin/hali.lua
-├── lua/hali/                # init, cli, pickers, card, health
+├── lua/hali/                # init, config, cli, entry, open, pickers; card, health planned (#30, #32)
 ├── lua/telescope/_extensions/hali.lua
 ├── lazy.lua
 ├── doc/hali.txt
