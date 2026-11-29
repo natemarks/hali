@@ -104,9 +104,9 @@ clean-cache: ## clean Rust build artifacts
 # AI loop: see "AI loop" in AGENTS.md
 GOAL_STATIC ?= static-check
 GOAL_TAG_PATTERN := feature[[:space:]]*=[[:space:]]*"goal"|(^|[[:space:]])@goal([[:space:]]|$$)
-GOAL_TAG_PATHS :=
+GOAL_TAG_PATHS := spec-goal
 GOAL_SETTLE_SED := /^[[:space:]]*\#\[cfg\(feature = "goal"\)\][[:space:]]*$$/d; /^[[:space:]]*@goal[[:space:]]*$$/d; s/[[:space:]]+@goal([[:space:]]|$$)/\1/g
-GOAL_SETTLE_MV :=
+GOAL_SETTLE_MV := s\#^spec-goal/\#spec/\#
 LOOP_REQUIRED_CHECKS := static-check goal-settled
 LOOP_READY_LABEL := ready-for-agent
 GOAL_ENV = GOAL_STATIC=$(GOAL_STATIC) GOAL_TAG_PATTERN='$(GOAL_TAG_PATTERN)' GOAL_TAG_PATHS='$(GOAL_TAG_PATHS)' GOAL_SETTLE_SED='$(GOAL_SETTLE_SED)' GOAL_SETTLE_MV='$(GOAL_SETTLE_MV)'

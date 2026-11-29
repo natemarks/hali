@@ -55,12 +55,14 @@ mod goal {
         "cli_find__find_json",
         "cli_find__find_json_empty",
         "cli_find__find_json_fields",
+        "cli_find__find_json_truncated",
     ];
 
     const GOAL_STDOUT_GOLDENS_12: &[(&str, &str)] = &[
         ("cli_find__find_json", "find"),
         ("cli_find__find_json_empty", "find"),
         ("cli_find__find_json_fields", "find"),
+        ("cli_find__find_json_truncated", "find"),
     ];
 
     /// Snapshots written by the active goal (#16): hidden from a build without the goal

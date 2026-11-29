@@ -1,0 +1,13 @@
+.stylua.toml
+spec/minimal_init.lua
+spec/helpers.lua
+spec/fixtures/hali
+spec-goal/command_spec.lua
+spec-goal/setup_spec.lua
+spec-goal/cli_spec.lua
+spec-goal/entry_spec.lua
+spec-goal/open_spec.lua
+spec-goal/readonly_spec.lua
+tests/snapshots/cli_find__find_json_truncated.snap
+tests/cli_find.rs
+tests/schema_contract.rs
