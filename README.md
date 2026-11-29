@@ -14,7 +14,7 @@ hali find --tag "semantic web" --json           # matches narrower concepts too
 hali query 'SELECT ?t WHERE { ?r <http://purl.org/dc/terms/title> ?t }'
 ```
 
-In Neovim: `:Hali find` (a picker whose preview shows a text file's contents, or else the Resource's metadata card) and `:Hali info` (the current buffer's metadata card in a float).
+In Neovim: `:Hali find` (a picker whose preview shows a text file's contents, or else the Resource's metadata card), `:Hali concepts` and `:Hali types` (the Concept or Type tree, then the Resources of the one you pick), `:Hali related` (the Resources related to the current buffer's, with each relation's direction and id) and `:Hali info` (the current buffer's metadata card in a float).
 
 ## Docs
 

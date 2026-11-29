@@ -521,8 +521,11 @@ Sources:
 |---|---|
 | `find` | All Resources, fuzzy-matched on title, tags and path. |
 | `concepts` | A Concept tree (indented under broader Concepts) → that Concept's Resources, including narrower Concepts. |
-| `types` | A Type → its Resources, including subtypes. |
+| `types` | A Type tree (indented under parent Types) → that Type's Resources, including subtypes. |
 | `related` | Resources related to the **current buffer's** Resource, in both directions, with relation names. |
+
+- **The Concept and Type trees** come from `hali describe --json`. A root has no broader Concept (or parent Type) in the list. A Concept appears under each broader Concept, with its whole subtree, indented two spaces per level; a Type likewise under each parent. Siblings and roots keep describe's order. A cycle ends the walk: a node already on the current path is not descended into, and nodes no root reaches (a rootless cycle) are walked afterwards as roots, in describe's order. The tree is cut at 10,000 rows, with a warning. A row reads the label, plus `  #<id>` for a Concept or `  (<id>)` for a Type when the id differs; both are escaped as in §9.3 and each is cut at 120 characters with `…`. The fuzzy match covers the label, the id and a Concept's alt labels. There is no previewer and no counts. `<CR>` (and `<C-v>`, `<C-x>`, `<C-t>`) closes the tree and opens the Resources picker titled `Hali: Concept <label>` or `Hali: Type <label>`, with the `find` picker's entries, preview and actions.
+- **Related** has one entry per relation of the buffer's Resource, in `hali show`'s order, so a Resource can appear twice. An entry starts with `->` (outgoing) or `<-` (incoming) and the relation id, then the usual Resource line: `-> dcterms:isPartOf  r2  …` or `<- annotates  r3  …`. The fuzzy match covers the relation id too. It follows `:Hali info`'s rules for the buffer (§10.3).
 
 ### 10.2 Entries
 ```
@@ -551,7 +554,7 @@ Sources:
 
 ### 10.4 Integration
 - **Data:**
-  - **Calls:** `vim.system` runs `hali find --json --limit <max_results>` asynchronously, and the picker opens on completion. The plugin uses `finders.new_table`, not job finders, which drop stderr and the exit code. The metadata card and `:Hali info` run `hali show --json -- <id or path>` the same way (the Resource id in a picker, the buffer's absolute path for `:Hali info`). No other subcommand is ever run, and never through a shell.
+  - **Calls:** `vim.system` runs `hali find --json --limit <max_results>` asynchronously, and the picker opens on completion. The plugin uses `finders.new_table`, not job finders, which drop stderr and the exit code. The metadata card, `:Hali info` and `:Hali related` run `hali show --json -- <id or path>` the same way (the Resource id in a picker, the buffer's absolute path for `:Hali info` and `:Hali related`). The Concept and Type trees run `hali describe --json`, and a chosen node runs `hali find --json --limit <max_results> --tag=<Concept id>` or `hali find --json --limit <max_results> --type=<Type id>`, the id joined to its flag as one argument so it is never read as a flag; an id holding a NUL is refused. These five are the only calls: no other subcommand or flag is ever run, and never through a shell.
   - **Truncation:** if `truncated` is true, the plugin warns.
   - **Errors:** CLI errors (stderr JSON) become notifications that include `suggested_command`.
   - **Vocabulary:** `hali describe --json` supplies the Concept, Type and relation kind lists, and `hali show --json -- <ref>` supplies relations.
@@ -628,7 +631,7 @@ hali/
 ├── tests/                   # cargo integration tests: real binary on temp stores
 │   └── snapshots/           # insta golden files
 ├── plugin/hali.lua
-├── lua/hali/                # init, config, cli, entry, open, pickers, card, preview, info, text; health planned (#32)
+├── lua/hali/                # init, config, cli, entry, open, pickers, card, preview, info, text, tree, vocab, related; health planned (#32)
 ├── lua/telescope/_extensions/hali.lua
 ├── lazy.lua
 ├── doc/hali.txt
