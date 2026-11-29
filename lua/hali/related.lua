@@ -9,6 +9,9 @@ local TITLE_CHARS = 60
 
 --- Open the picker over the relations of the current buffer's Resource.
 function M.show()
+  if not require("hali.pickers").have_telescope() then
+    return
+  end
   local buf = vim.api.nvim_get_current_buf()
   local path = info.buffer_path(buf)
   if path == nil then
@@ -26,7 +29,7 @@ function M.show()
     end
     local resource = data.resource
     local title = text.truncate(text.sanitize(resource.title), TITLE_CHARS)
-    local relations = type(resource.relations) == "table" and resource.relations or {}
+    local relations = resource.relations or {}
     if #relations == 0 then
       vim.notify("hali: " .. title .. " has no relations", vim.log.levels.INFO)
       return

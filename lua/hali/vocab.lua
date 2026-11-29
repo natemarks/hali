@@ -17,7 +17,7 @@ local KINDS = {
     title = "Hali: Concepts",
     none = "hali: no Concepts yet",
     cut = "hali: the Concept tree is cut at %d rows",
-    chosen = "Hali: Concept %s",
+    chosen = "Hali: Concept ",
     empty = "hali: no Resources tagged %s or a narrower Concept",
   },
   type = {
@@ -27,30 +27,50 @@ local KINDS = {
     title = "Hali: Types",
     none = "hali: no Types yet",
     cut = "hali: the Type tree is cut at %d rows",
-    chosen = "Hali: Type %s",
+    chosen = "Hali: Type ",
     empty = "hali: no Resources of Type %s or a subtype",
   },
 }
 
---- The Resources of `node`, in the Resources picker.
+--- The Resources of `node`, in the Resources picker; called right after the tree picker closed.
 local function resources_of(kind, node)
   local k = KINDS[kind]
-  local label = text.sanitize(node.label)
+  local label = text.sanitize_cut(node.label, LABEL_CHARS)
+  -- The whole title, prefix included, is at most TITLE_CHARS characters.
+  local title = k.chosen .. text.truncate(label, TITLE_CHARS - #k.chosen)
+  -- Where the user is now: if they move on before `find` answers, no picker steals the focus.
+  -- `:enew` over an empty unnamed buffer keeps its number, so entering a buffer, window or tab
+  -- page counts as moving on too.
+  local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+  local moved = false
+  local watch = vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter", "TabEnter" }, {
+    callback = function()
+      moved = true
+      return true
+    end,
+  })
+  local function here()
+    return not moved
+      and vim.api.nvim_get_current_win() == win
+      and vim.api.nvim_get_current_buf() == buf
+  end
   cli.run({ "find", [k.flag] = node.id }, function(err, data)
+    if not moved then
+      vim.api.nvim_del_autocmd(watch)
+    end
     if err then
       vim.notify(err, vim.log.levels.ERROR)
       return
     end
-    require("hali").show_results(
-      data,
-      string.format(k.chosen, text.truncate(label, TITLE_CHARS)),
-      string.format(k.empty, text.truncate(label, LABEL_CHARS))
-    )
+    require("hali").show_results(data, title, string.format(k.empty, label), here)
   end)
 end
 
 local function open(kind)
   local k = KINDS[kind]
+  if not require("hali.pickers").have_telescope() then
+    return
+  end
   cli.run({ "describe" }, function(err, data)
     if err then
       vim.notify(err, vim.log.levels.ERROR)

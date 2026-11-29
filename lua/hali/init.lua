@@ -8,8 +8,9 @@ function M.setup(opts)
 end
 
 --- The Resources picker over a find result titled `title`: `empty` (INFO) when it holds none,
---- and a WARN when it was truncated.
-function M.show_results(data, title, empty)
+--- and a WARN when it was truncated. `here` (optional) says whether the user is still where the
+--- list was asked from: when not, the notifications are still given but no picker opens.
+function M.show_results(data, title, empty, here)
   local results = data.results
   if #results == 0 then
     vim.notify(empty, vim.log.levels.INFO)
@@ -24,6 +25,9 @@ function M.show_results(data, title, empty)
       ),
       vim.log.levels.WARN
     )
+  end
+  if here ~= nil and not here() then
+    return
   end
   require("hali.pickers").resources(results, { prompt_title = title })
 end
