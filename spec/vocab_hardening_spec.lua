@@ -252,33 +252,49 @@ describe("the Concept, Type and related pickers, hardened", function()
   -- ---- 18 ----------------------------------------------------------------------------------
 
   describe("without Telescope (18)", function()
-    local MESSAGE = "hali: the pickers need telescope.nvim"
+    -- #32: the pickers fall back to vim.ui.select, so the data is spawned and a menu is shown.
+    local sel
 
-    for _, command in ipairs({ "Hali concepts", "Hali types" }) do
-      it(":" .. command .. " says so and spawns nothing", function()
+    before_each(function()
+      sel = H.capture_select()
+    end)
+
+    for _, case in ipairs({
+      { command = "Hali concepts", prompt = "Hali: Concepts", kind = "hali.concept" },
+      { command = "Hali types", prompt = "Hali: Types", kind = "hali.type" },
+    }) do
+      it(":" .. case.command .. " shows a vim.ui.select menu and spawns only describe", function()
         H.route({
           sub = "describe",
           stdout_text = H.describe({ H.concept("c", "c", {}) }, { H.type_node("T", "T", {}) }),
         })
         H.without_telescope(function()
-          vim.cmd(command)
-          assert.equal(MESSAGE, H.wait_note(ERROR, 3000))
+          vim.cmd(case.command)
+          local call = sel.wait(1)
+          assert.equal(case.prompt, call.opts.prompt)
+          assert.equal(case.kind, call.opts.kind)
+          assert.equal(1, #call.items)
           H.settle(300)
         end)
-        assert.same({}, H.argv_lines())
+        assert.same({ DESCRIBE_LINE }, H.argv_lines())
+        assert.equal("", H.notes_text(ERROR))
         assert.equal("", vim.v.errmsg)
       end)
     end
 
-    it(":Hali related says so and spawns nothing", function()
+    it(":Hali related shows a vim.ui.select menu and spawns only show", function()
       local path = H.edit(H.tmpdir() .. "/r1.txt")
       H.route({ sub = "show", ref = path, stdout = RELATIONS })
       H.without_telescope(function()
         vim.cmd("Hali related")
-        assert.equal(MESSAGE, H.wait_note(ERROR, 3000))
+        local call = sel.wait(1)
+        assert.equal("Hali: related to r1", call.opts.prompt)
+        assert.equal("hali.resource", call.opts.kind)
+        assert.equal(4, #call.items)
         H.settle(300)
       end)
-      assert.same({}, H.argv_lines())
+      assert.same({ H.show_line(path) }, H.argv_lines())
+      assert.equal("", H.notes_text(ERROR))
       assert.equal("", vim.v.errmsg)
     end)
   end)

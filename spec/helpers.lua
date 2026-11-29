@@ -23,6 +23,7 @@ local FAKE_ENV = {
 local original_path = vim.env.PATH
 local original_home = vim.env.HOME
 local original_notify = vim.notify
+local original_select = vim.ui.select
 local original_cwd = vim.fn.getcwd()
 local original_columns = vim.o.columns
 local original_lines = vim.o.lines
@@ -152,6 +153,8 @@ function M.cleanup()
   pcall(vim.cmd, "silent! only")
   pcall(vim.cmd, "silent! %bwipeout!")
   vim.notify = original_notify
+  vim.ui.select = original_select
+  M.restore_has()
 end
 
 --- Forget every loaded `hali` module, so the next `require` starts from nothing.
@@ -687,6 +690,100 @@ function M.watch_spawns()
     end
   end
   return watch
+end
+
+-- ---- the vim.ui.select fallback, an old Neovim and :checkhealth (#32) --------------------------
+
+--- Replace `vim.ui.select` with a recorder (`cleanup` and `reset` put the real one back). It
+--- returns `capture`: `capture.calls` (each `{ items, opts, on_choice }`, in order),
+--- `capture.wait(n)` (the n-th call, once it exists), `capture.lines(call)` (what each item shows:
+--- `opts.format_item(item)`), `capture.choose(call, index)` and `capture.cancel(call)` (answer the
+--- way `vim.ui.select` does, on the main loop), `capture.restore()`.
+function M.capture_select()
+  local capture = { calls = {} }
+  vim.ui.select = function(items, opts, on_choice)
+    table.insert(capture.calls, { items = items, opts = opts or {}, on_choice = on_choice })
+  end
+  function capture.wait(n, timeout)
+    local ok = vim.wait(timeout or 5000, function()
+      -- An error was shown: no menu is coming, so stop waiting (and say what was shown).
+      return #capture.calls >= n or M.notes_text(vim.log.levels.ERROR) ~= ""
+    end, 20)
+    local errors = M.notes_text(vim.log.levels.ERROR)
+    assert(#capture.calls >= n or errors == "", "an error was shown instead of a menu: " .. errors)
+    assert(ok and #capture.calls >= n, "vim.ui.select was not called " .. n .. " time(s)")
+    return capture.calls[n]
+  end
+  function capture.lines(call)
+    local format = call.opts.format_item or tostring
+    local lines = {}
+    for _, item in ipairs(call.items) do
+      table.insert(lines, (format(item)))
+    end
+    return lines
+  end
+  function capture.choose(call, index)
+    assert(call.items[index] ~= nil, "no menu item " .. index)
+    call.on_choice(call.items[index], index)
+  end
+  function capture.cancel(call)
+    call.on_choice(nil, nil)
+  end
+  function capture.restore()
+    vim.ui.select = original_select
+  end
+  return capture
+end
+
+local saved_has
+
+--- Make `vim.fn.has(feature)` answer 0 for one feature (`has("nvim-0.12")` says an older Neovim);
+--- `cleanup` and `reset` put it back.
+function M.stub_has(feature)
+  if saved_has == nil then
+    saved_has = { rawget(vim.fn, "has") }
+  end
+  local real = vim.fn.has
+  vim.fn.has = function(name, ...)
+    if name == feature then
+      return 0
+    end
+    return real(name, ...)
+  end
+end
+
+function M.restore_has()
+  if saved_has ~= nil then
+    vim.fn.has = saved_has[1]
+    saved_has = nil
+  end
+end
+
+--- Run `:checkhealth hali` and return the lines of its buffer. The buffer stays current until
+--- `cleanup` wipes it.
+function M.checkhealth()
+  vim.cmd("checkhealth hali")
+  return vim.api.nvim_buf_get_lines(0, 0, -1, false)
+end
+
+--- The first line of a `:checkhealth` buffer that holds `needle` (plain) at a level: "OK",
+--- "WARNING" or "ERROR" (`- <icon> <LEVEL> <text>`), or "INFO" (a list item with no level
+--- marker, `- <text>`). Nil when there is none.
+function M.health_line(lines, level, needle)
+  for _, line in ipairs(lines) do
+    if line:find(needle, 1, true) and line:match("^%- ") then
+      local marked = false
+      for _, name in ipairs({ "OK", "WARNING", "ERROR" }) do
+        if line:match("^%-%s+%S+%s+" .. name .. "%s") then
+          marked = name
+        end
+      end
+      if (level == "INFO" and not marked) or level == marked then
+        return line
+      end
+    end
+  end
+  return nil
 end
 
 return M
