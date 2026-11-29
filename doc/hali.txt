@@ -182,9 +182,14 @@ or `--type=<id>`) and `hali show --json -- <ref>`. It never runs a command
 that changes the ontology: it never runs `hali add`, which |:Hali-info|
 only shows. It never writes into a cataloged file.
 
-Every string from the CLI is escaped before it is shown: control
+The strings from the CLI that the plugin shows are escaped: control
 characters, line and paragraph separators, bidi controls and invisible
-format characters read `\u{<hex>}`. Only an absolute path is opened, and a
-file that could start a program is never handed to the system opener.
+format characters read `\u{<hex>}`. That covers the vim.ui.select menus,
+the tree rows, the picker titles, a related entry's relation id, the
+metadata card and `:checkhealth hali`. Two are not yet escaped (a known
+follow-up, spec 10.1): the Resource line of a Telescope picker entry (title,
+tags, path), and the path in a notification of an action that opens or
+yanks a Resource. Only an absolute path is opened, and a file that could
+start a program is never handed to the system opener.
 
  vim:tw=78:ts=8:ft=help:norl:

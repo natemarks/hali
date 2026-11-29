@@ -7,7 +7,8 @@
 #
 # Offline: git may use the file protocol only, through a throwaway global config (no system or
 # user config, no hooks, no signing). Every write goes to a temporary directory, removed on exit:
-# the XDG dirs, HOME, the scratch repo and the installs. The checkout is only read.
+# the XDG dirs, HOME, the scratch repo, the installs and a copy of lazy.nvim (lazy.nvim writes its
+# doc/tags into its own tree, so it runs from the copy). The checkouts are only read.
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
@@ -25,6 +26,16 @@ if [ ! -f "$lazy_dir/lua/lazy/init.lua" ]; then
     exit 1
 fi
 lazy_dir="$(cd -P -- "$lazy_dir" && pwd -P)"
+# A lazy.nvim at another commit than the pinned one still runs, with a warning.
+if [ -n "${LAZY_REV:-}" ]; then
+    lazy_head=""
+    if [ -e "$lazy_dir/.git" ]; then
+        lazy_head="$(git -C "$lazy_dir" rev-parse HEAD 2> /dev/null || true)"
+    fi
+    if [ "$lazy_head" != "$LAZY_REV" ]; then
+        echo "WARN: lazy.nvim at $lazy_dir is at ${lazy_head:-an unknown commit}, not LAZY_REV $LAZY_REV" >&2
+    fi
+fi
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/hali-install-test.XXXXXXXX")"
 trap 'rm -rf -- "$tmp"' EXIT
@@ -34,6 +45,10 @@ if ! LC_ALL=C bash -c '[[ "$1" =~ ^/[A-Za-z0-9._/-]+$ ]]' _ "$tmp"; then
     echo "error: the temporary directory $tmp holds characters a file:// URL cannot take as is" >&2
     exit 1
 fi
+
+# lazy.nvim runs from a copy in the scratch tree, so nothing is written into the checkout.
+cp -R -- "$lazy_dir" "$tmp/lazy.nvim"
+lazy_dir="$tmp/lazy.nvim"
 
 # ---- the plugin files of the working tree, tracked or untracked but not ignored ----------------
 
@@ -85,18 +100,19 @@ run() {
         export XDG_CONFIG_HOME="$dir/config" XDG_DATA_HOME="$dir/data"
         export XDG_STATE_HOME="$dir/state" XDG_CACHE_HOME="$dir/cache"
         export HALI_INSTALL_RESULT="$dir/result" HALI_LAZY_DIR="$lazy_dir"
-        timeout 120 nvim --headless -u "$init" < /dev/null
+        timeout -k 10 120 nvim --headless -i NONE -u "$init" < /dev/null
     ) || status=$?
-    if [ -f "$dir/result" ] && [ "$(head -n 1 -- "$dir/result")" = ok ] && [ "$status" -eq 0 ]; then
+    # The result is read as text: a NUL byte becomes a line break, so nothing in it is hidden.
+    if [ -f "$dir/result" ] && [ "$(tr '\0' '\n' < "$dir/result" | head -n 1)" = ok ] && [ "$status" -eq 0 ]; then
         printf '\nlua-install-test: %s OK\n' "$name"
         return
     fi
     failed=1
     printf '\n'
     if [ -f "$dir/result" ]; then
-        grep -v '^ok$' -- "$dir/result" || true
+        tr '\0' '\n' < "$dir/result" | grep -av '^ok$' || true
     fi
-    if [ "$status" -eq 124 ]; then
+    if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
         echo "fail: $name: Neovim did not finish within 120 s"
     elif [ "$status" -ne 0 ]; then
         echo "fail: $name: Neovim exited $status"

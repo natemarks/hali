@@ -17,11 +17,11 @@ local function neovim()
   end
 end
 
---- `cli.run({ "describe" })`, waited for: `err, data`.
+--- `cli.run({ "describe" })`, waited for: `err, data, mismatch`.
 local function describe()
-  local done, err, data = false, nil, nil
-  cli.run({ "describe" }, function(e, d)
-    done, err, data = true, e, d
+  local done, err, data, mismatch = false, nil, nil, nil
+  cli.run({ "describe" }, function(e, d, _, m)
+    done, err, data, mismatch = true, e, d, m
   end)
   -- cli.run gives up after its own timeout; the two seconds are for the answer to arrive.
   vim.wait(cli.timeout_ms + 2000, function()
@@ -30,7 +30,7 @@ local function describe()
   if not done then
     return "hali: describe gave no answer", nil
   end
-  return err, data
+  return err, data, mismatch
 end
 
 local function hali_cli()
@@ -50,10 +50,11 @@ local function hali_cli()
   end
   vim.health.ok(shown .. " is " .. text.sanitize(path))
 
-  local err, data = describe()
+  local err, data, mismatch = describe()
   if err ~= nil then
-    -- cli.run's messages are sanitised already.
-    if err:match("^hali: the hali CLI speaks schema_version %d+ ") then
+    -- cli.run's messages are sanitised already. A schema_version mismatch is told by cli.run's
+    -- marker, never by the text: an error envelope may say anything.
+    if mismatch ~= nil then
       vim.health.error(err)
     else
       vim.health.error("`hali describe --json` failed: " .. err)

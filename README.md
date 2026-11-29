@@ -50,7 +50,7 @@ With Neovim 0.12's `vim.pack`:
 vim.pack.add({ { src = "https://github.com/natemarks/hali", version = vim.version.range("0.x") } })
 ```
 
-Both follow the `v0.x` release tags, so they resolve once `v0.1.0` is tagged. The plugin's `lazy.lua` makes lazy.nvim call `setup({})` and lists Telescope as an optional dependency. Run `:checkhealth hali` to check Neovim, the `hali` CLI (it runs `hali describe --json` and checks its `schema_version`) and the optional plugins; `:help hali` is the full manual.
+Both follow the `v0.x` release tags, so they resolve once a `v0.x` release tag exists. The plugin's `lazy.lua` makes lazy.nvim call `setup({})` and lists Telescope as an optional dependency. Run `:checkhealth hali` to check Neovim, the `hali` CLI (it runs `hali describe --json` and checks its `schema_version`) and the optional plugins; `:help hali` is the full manual.
 
 The plugin sets no default keymaps. These are suggestions, under a `<leader>o` group named `[O]ntology` for which-key:
 

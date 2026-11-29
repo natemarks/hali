@@ -153,7 +153,8 @@ local function envelope_text(envelope)
   return table.concat(lines, "\n")
 end
 
---- (err, data, envelope) for a finished process of subcommand `sub`.
+--- (err, data, envelope) for a finished process of subcommand `sub`; a fourth value,
+--- `{ schema_version = <n> }`, only when an exit-0 answer speaks another schema_version.
 local function handle(sub, result)
   if result.code == 124 and result.signal ~= 0 then
     return "hali: " .. sub .. " timed out after " .. (M.timeout_ms / 1000) .. " s", nil, nil
@@ -193,7 +194,8 @@ local function handle(sub, result)
       version > M.SCHEMA_VERSION and "upgrade the plugin" or "upgrade the hali CLI"
     ),
       nil,
-      nil
+      nil,
+      { schema_version = version }
   end
   if not VALID[sub](data) then
     return not_result, nil, nil
@@ -205,6 +207,8 @@ end
 --- `{ "find", tag = <Concept id> }`, `{ "find", type = <Type id> }` or `{ "show", <ref> }`.
 --- `on_done(err, data, envelope)` always runs on the main loop: `err` is a message for the user
 --- (or nil), `data` the decoded JSON, `envelope` the decoded error envelope when there was one.
+--- When an exit-0 answer speaks another schema_version, a fourth argument says so:
+--- `{ schema_version = <n> }`.
 --- Returns the `vim.system` handle, or nil when nothing was started.
 function M.run(args, on_done)
   local function refuse(message)

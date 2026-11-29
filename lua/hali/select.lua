@@ -23,7 +23,8 @@ for _, action in ipairs(ACTIONS) do
   table.insert(LABELS, action[1])
 end
 
---- The actions menu of a find record; the chosen one runs at once.
+--- The actions menu of a find record. The chosen one runs a tick later, once the select UI has
+--- closed (some, like mini.pick, call `on_choice` with their float still open).
 function M.actions(record)
   vim.ui.select(LABELS, {
     prompt = "Hali: " .. text.sanitize_cut(record.title, TITLE_CHARS),
@@ -32,7 +33,10 @@ function M.actions(record)
     if index == nil or ACTIONS[index] == nil then
       return
     end
-    require("hali.open").run(record, ACTIONS[index][2])
+    local how = ACTIONS[index][2]
+    vim.schedule(function()
+      require("hali.open").run(record, how)
+    end)
   end)
 end
 
@@ -60,7 +64,7 @@ function M.resources(items, opts)
 end
 
 --- A menu over tree rows (`hali.tree`). `opts.kind` is "concept" or "type"; choosing a row calls
---- `opts.on_select(node)`.
+--- `opts.on_select(node)` a tick later, once the select UI has closed.
 function M.vocabulary(rows, opts)
   local tree = require("hali.tree")
   vim.ui.select(rows, {
@@ -73,7 +77,10 @@ function M.vocabulary(rows, opts)
     if row == nil then
       return
     end
-    opts.on_select(row.node)
+    local node = row.node
+    vim.schedule(function()
+      opts.on_select(node)
+    end)
   end)
 end
 
