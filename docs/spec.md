@@ -536,7 +536,7 @@ Sources:
 - Paths are shown home-relative.
 
 ### 10.3 Previews and actions
-- **Preview:** file contents for editable Resources (Telescope's file previewer). Everything else, and missing files, gets a **metadata card**: title, types, tags, media type, size, modified, path, relations, catalog record.
+- **Preview:** file contents for editable Resources, through the plugin's own bounded read: the recorded absolute path, used literally, must be a regular file (a symlink is not followed; a FIFO, socket, device or directory is not opened), and at most the first 256 KiB are shown. Everything else, and missing files, gets a **metadata card**: title, types, tags, media type, size, modified, path, relations, catalog record. Binary content (a NUL byte), a file that cannot be read and anything that is not a regular file also get the card, under a `Not previewed: <reason>` line. The card is drawn from the find record at once and completed from `hali show`; every string from the CLI is escaped as in §9.3.
 - **Actions:**
 
   | Key | Action |
@@ -550,7 +550,7 @@ Sources:
 
 ### 10.4 Integration
 - **Data:**
-  - **Calls:** `vim.system` runs `hali find --json --limit <max_results>` asynchronously, and the picker opens on completion. The plugin uses `finders.new_table`, not job finders, which drop stderr and the exit code.
+  - **Calls:** `vim.system` runs `hali find --json --limit <max_results>` asynchronously, and the picker opens on completion. The plugin uses `finders.new_table`, not job finders, which drop stderr and the exit code. The metadata card and `:Hali info` run `hali show --json -- <id or path>` the same way (the Resource id in a picker, the buffer's absolute path for `:Hali info`). No other subcommand is ever run, and never through a shell.
   - **Truncation:** if `truncated` is true, the plugin warns.
   - **Errors:** CLI errors (stderr JSON) become notifications that include `suggested_command`.
   - **Vocabulary:** `hali describe --json` supplies the Concept, Type and relation kind lists, and `hali show <ref> --json` supplies relations.
@@ -627,7 +627,7 @@ hali/
 ├── tests/                   # cargo integration tests: real binary on temp stores
 │   └── snapshots/           # insta golden files
 ├── plugin/hali.lua
-├── lua/hali/                # init, config, cli, entry, open, pickers; card, health planned (#30, #32)
+├── lua/hali/                # init, config, cli, entry, open, pickers, card, preview, info, text; health planned (#32)
 ├── lua/telescope/_extensions/hali.lua
 ├── lazy.lua
 ├── doc/hali.txt
