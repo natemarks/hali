@@ -365,6 +365,53 @@ describe("the picker actions", function()
     end)
   end)
 
+  describe("control characters in the media type (security A13)", function()
+    it("never lets a NUL or control character hide a launchable type", function()
+      local open = require("hali.open")
+      for _, tail in ipairs({ "\0", "\1", "\27", "\127", "\r" }) do
+        for _, spelled in ipairs({
+          "application/x-desktop" .. tail,
+          tail .. "application/x-desktop",
+          "application/x-des" .. tail .. "ktop",
+        }) do
+          H.reset()
+          open.run(H.record({ media_type = spelled, editable = false }), "system")
+          assert.same({}, H.ui_open_calls(), vim.inspect(spelled))
+          assert.is_not.equal("", H.notes_text(WARN), vim.inspect(spelled))
+        end
+      end
+    end)
+  end)
+
+  describe("a path with a backslash or control character (security A11)", function()
+    local PATHS = { "/tmp/a\\x2e.pdf", "/tmp/a\\.pdf", "/tmp/a\nb.pdf", "/tmp/a\1b.pdf" }
+
+    it("is refused by the system opener with a WARN", function()
+      local open = require("hali.open")
+      for _, path in ipairs(PATHS) do
+        for _, case in ipairs({ { "system", true }, { "edit", false } }) do
+          H.reset()
+          local record =
+            H.record({ path = path, media_type = "application/pdf", editable = case[2] })
+          open.run(record, case[1])
+          assert.same({}, H.ui_open_calls(), vim.inspect(path))
+          assert.is_not.equal("", H.notes_text(WARN), vim.inspect(path))
+        end
+      end
+    end)
+
+    it("is still edited", function()
+      local open = require("hali.open")
+      local dir = H.tmpdir()
+      local path = dir .. "/a\\b.txt"
+      H.write(path, "x\n")
+      H.reset()
+      open.run(H.record({ path = path, media_type = "text/plain", editable = true }), "edit")
+      assert.equal(1, #H.buffers_named(path))
+      assert.same({}, H.ui_open_calls())
+    end)
+  end)
+
   describe("in the picker's normal mode (reviewer 5)", function()
     --- Like H.act, but with the prompt in normal mode.
     local function act_in_normal_mode(record, key, count)

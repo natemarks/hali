@@ -14,7 +14,7 @@ fetch() {
         exit 1
     fi
     if [ -d "$dir/.git" ] && [ "$(git -C "$dir" rev-parse HEAD 2> /dev/null)" = "$rev" ]; then
-        if [ -n "$(git -C "$dir" status --porcelain 2> /dev/null)" ]; then
+        if [ -n "$(git -C "$dir" status --porcelain --ignored 2> /dev/null)" ]; then
             echo "error: $dir is at $rev but its working tree is modified; remove it and retry" >&2
             exit 1
         fi

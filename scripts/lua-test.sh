@@ -8,13 +8,27 @@ cd "$(git rev-parse --show-toplevel)"
 specs="${LUA_SPECS:-spec}"
 # An allow-list, then an existing directory. The value then reaches Neovim only as data (an
 # environment variable read by Lua), never inside a Vim or Lua command string.
-if ! [[ "$specs" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+if ! LC_ALL=C bash -c '[[ "$1" =~ ^[A-Za-z0-9._/-]+$ ]]' _ "$specs"; then
     echo "error: LUA_SPECS must be a directory named with A-Z a-z 0-9 . _ / - only" >&2
     exit 2
 fi
 if [ ! -d "$specs" ]; then
     echo "error: LUA_SPECS: $specs is not a directory" >&2
     exit 2
+fi
+# A directory with no spec would pass silently: fail instead. -L follows a symlinked directory.
+if [ -z "$(find -L "$specs" -name '*_spec.lua' -type f -print -quit)" ]; then
+    echo "error: LUA_SPECS: no *_spec.lua under $specs" >&2
+    exit 2
+fi
+# plenary's own find(1) does not follow a symlinked directory: hand it the resolved path, which
+# must pass the allow-list too.
+if [ -L "$specs" ]; then
+    specs="$(cd -P -- "$specs" && pwd -P)"
+    if ! LC_ALL=C bash -c '[[ "$1" =~ ^[A-Za-z0-9._/-]+$ ]]' _ "$specs"; then
+        echo "error: LUA_SPECS resolves to $specs: only A-Z a-z 0-9 . _ / - are allowed" >&2
+        exit 2
+    fi
 fi
 # plenary hands the directory to find(1) as an argument: never let it read as an option.
 case "$specs" in

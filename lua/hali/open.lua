@@ -46,7 +46,8 @@ local function essence(media_type)
   if type(media_type) ~= "string" then
     return ""
   end
-  return vim.trim((media_type:gsub(";.*$", ""))):lower()
+  -- Control characters (NUL included) are dropped, so none can hide a listed type.
+  return vim.trim((media_type:gsub("%c", ""):gsub(";.*$", ""))):lower()
 end
 
 local function system_open(record)
@@ -58,6 +59,16 @@ local function system_open(record)
         .. " ("
         .. media_type
         .. ") with the system opener: it could start a program"
+    )
+    return
+  end
+  -- Some xdg-open fallbacks decode the URI, then run `echo "$file"`, which reads backslash
+  -- escapes: a different file than the one checked above. Refuse such a path.
+  if record.path:find("[\\%c]") then
+    warn(
+      "hali: not opening "
+        .. vim.inspect(record.path)
+        .. " with the system opener: its path has a backslash or control character"
     )
     return
   end
