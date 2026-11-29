@@ -36,6 +36,18 @@ fi
 grep -Fq '.deps/' AGENTS.md || missing "AGENTS.md: say that lua-test fetches pinned plugins into .deps/"
 grep -Eq '0\.12' AGENTS.md || missing "AGENTS.md: say that lua-test needs Neovim 0.12"
 
+
+# reviewer 9: the §12 layout line for lua/hali/ lists the modules that exist now.
+layout="$(grep -E '^[│├└ ─]*lua/hali/' "$spec" | head -n 1)"
+if [ -z "$layout" ]; then
+    missing "$spec §12: no 'lua/hali/' layout line"
+else
+    for module in init config cli entry open pickers; do
+        grep -Eq "(^|[^a-z_])${module}([^a-z_]|$)" <<< "${layout#*#}" ||
+            missing "$spec §12: the lua/hali/ line does not list '${module}': $layout"
+    done
+fi
+
 if [ "$failed" -ne 0 ]; then
     exit 1
 fi

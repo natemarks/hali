@@ -55,6 +55,20 @@ static="$(job static-check)"
 grep -Fq 'cargo install stylua --locked --version 2.6.0' <<< "$static" ||
     missing "static-check job: 'cargo install stylua --locked --version 2.6.0'"
 
+
+# security A4: every checkout step sets `persist-credentials: false`.
+checkouts="$(grep -cE '^[[:space:]]*-?[[:space:]]*uses:[[:space:]]*actions/checkout@' "$wf" || true)"
+[ "${checkouts:-0}" -gt 0 ] || missing "$wf: no actions/checkout step found"
+unsafe="$(awk '
+    function flush() { if (inco && !ok) bad++; inco = 0; ok = 0 }
+    /^[[:space:]]*-[[:space:]]/ { flush() }
+    /^[[:space:]]*-?[[:space:]]*uses:[[:space:]]*actions\/checkout@/ { inco = 1 }
+    inco && /^[[:space:]]+persist-credentials:[[:space:]]*false[[:space:]]*(#.*)?$/ { ok = 1 }
+    END { flush(); print bad + 0 }
+' "$wf")"
+[ "$unsafe" = 0 ] ||
+    missing "$wf: $unsafe actions/checkout step(s) without 'persist-credentials: false' in their 'with:'"
+
 if [ "$failed" -ne 0 ]; then
     exit 1
 fi

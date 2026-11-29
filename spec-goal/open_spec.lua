@@ -94,24 +94,27 @@ describe("the picker actions", function()
       H.serve({ stdout = OPEN })
       local notes = resource("notes")
       H.act(notes, "<C-o>", 8)
-      assert.same({ notes.path }, H.ui_open_calls())
+      assert.same({ vim.uri_from_fname(notes.path) }, H.ui_open_calls())
       assert.same({}, H.buffers_named(notes.path))
     end)
   end)
 
   describe("on a Resource that is not editable", function()
-    it("<CR> and the split keys hand the path to vim.ui.open once, with no buffer", function()
-      local readme = resource("README")
-      for _, key in ipairs({ "<CR>", "<C-v>", "<C-x>", "<C-t>" }) do
-        H.reset()
-        H.serve({ stdout = OPEN })
-        H.act(readme, key, 8)
-        assert.same({ readme.path }, H.ui_open_calls(), key)
-        assert.same({}, H.buffers_named(readme.path), key)
-        assert.is_equal(1, #vim.api.nvim_tabpage_list_wins(0), key)
-        assert.is_equal(1, #vim.api.nvim_list_tabpages(), key)
+    it(
+      "<CR> and the split keys hand the file:// URI of the path to vim.ui.open once, with no buffer",
+      function()
+        local readme = resource("README")
+        for _, key in ipairs({ "<CR>", "<C-v>", "<C-x>", "<C-t>" }) do
+          H.reset()
+          H.serve({ stdout = OPEN })
+          H.act(readme, key, 8)
+          assert.same({ vim.uri_from_fname(readme.path) }, H.ui_open_calls(), key)
+          assert.same({}, H.buffers_named(readme.path), key)
+          assert.is_equal(1, #vim.api.nvim_tabpage_list_wins(0), key)
+          assert.is_equal(1, #vim.api.nvim_list_tabpages(), key)
+        end
       end
-    end)
+    )
   end)
 
   describe("<C-y>", function()
@@ -202,8 +205,198 @@ describe("the picker actions", function()
         H.reset()
         local record = H.record({ media_type = media_type, editable = false })
         open.run(record, "system")
-        assert.same({ record.path }, H.ui_open_calls(), media_type)
+        assert.same({ vim.uri_from_fname(record.path) }, H.ui_open_calls(), media_type)
       end
+    end)
+  end)
+
+  describe("the argument of vim.ui.open (reviewer 3)", function()
+    it("is a file:// URI, so the opener cannot expand $VARIABLES in the path", function()
+      local open = require("hali.open")
+      for _, path in ipairs({ "/tmp/$HOME/a.pdf", "/tmp/${USER}x/a.pdf", "/tmp/a b/%HOME%.pdf" }) do
+        H.reset()
+        local record = H.record({ path = path, media_type = "application/pdf", editable = false })
+        open.run(record, "edit")
+        assert.same({ vim.uri_from_fname(path) }, H.ui_open_calls(), path)
+        assert.matches("^file:///", H.ui_open_calls()[1], path)
+      end
+    end)
+  end)
+
+  describe("a path that is not absolute (security A2)", function()
+    local HOWS = { "edit", "split", "vsplit", "tab", "system", "yank" }
+
+    local function named_buffers()
+      local names = {}
+      for _, info in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
+        if info.name ~= "" then
+          table.insert(names, info.name)
+        end
+      end
+      return names
+    end
+
+    it("is refused with a WARN by every action: no buffer, no Ex command, no opener", function()
+      local open = require("hali.open")
+      local dir = H.tmpdir()
+      local paths = {
+        "+!touch " .. dir .. "/x",
+        "++opt",
+        "https://example.invalid/x",
+        "file:///etc/passwd",
+        "relative/x",
+        "-x",
+      }
+      for _, path in ipairs(paths) do
+        for _, how in ipairs(HOWS) do
+          for _, editable in ipairs({ true, false }) do
+            H.reset()
+            local record = H.record({ path = path, editable = editable })
+            local label = path .. " / " .. how .. " / editable=" .. tostring(editable)
+            assert.is_true(pcall(open.run, record, how), label)
+            assert.same({}, H.ui_open_calls(), label)
+            assert.same({}, named_buffers(), label)
+            assert.is_not.equal("", H.notes_text(WARN), label)
+            assert.is_equal("", H.notes_text(vim.log.levels.INFO), label)
+            assert.is_equal("", vim.fn.getreg(vim.v.register), label)
+            assert.is_equal(1, #vim.api.nvim_tabpage_list_wins(0), label)
+            assert.is_equal(1, #vim.api.nvim_list_tabpages(), label)
+          end
+        end
+      end
+      assert.same({}, vim.fn.glob(dir .. "/*", false, true))
+    end)
+
+    it("never runs the Ex command a `+cmd` path carries, through the picker keys", function()
+      local dir = H.tmpdir()
+      local record = H.record({ path = "+!touch " .. dir .. "/x", editable = true })
+      for _, key in ipairs({ "<CR>", "<C-v>", "<C-x>", "<C-t>", "<C-o>", "<C-y>" }) do
+        H.reset()
+        H.serve({ records = { record } })
+        H.act(record, key, 1)
+        assert.same({}, vim.fn.glob(dir .. "/*", false, true), key)
+        assert.same({}, H.ui_open_calls(), key)
+        assert.same({}, named_buffers(), key)
+        assert.is_not.equal("", H.notes_text(WARN), key)
+        assert.is_false(H.picker_open(), key)
+      end
+    end)
+  end)
+
+  describe("the launchable check normalises the media type (security A3)", function()
+    local MORE = {
+      "application/x-sh",
+      "text/x-sh",
+      "text/x-shellscript",
+      "application/x-msdos-program",
+      "application/x-ms-ne-executable",
+      "application/x-java-jnlp-file",
+      "application/vnd.flatpak",
+      "application/vnd.flatpak.ref",
+      "application/vnd.flatpak.repo",
+      "application/vnd.debian.binary-package",
+      "application/x-rpm",
+      "application/vnd.snap",
+      "application/x-mswinurl",
+    }
+
+    local function spellings(media_type)
+      return {
+        media_type,
+        media_type:upper(),
+        " " .. media_type,
+        media_type .. " ",
+        "\t" .. media_type .. "\n",
+        media_type .. ";charset=x",
+        media_type .. "; charset=utf-8",
+        " " .. media_type:upper() .. " ; Charset=X ",
+      }
+    end
+
+    local function all_listed()
+      local all = vim.list_extend({}, LAUNCHABLE)
+      return vim.list_extend(all, MORE)
+    end
+
+    it("refuses every spelling of every listed type through <C-o> and <CR>", function()
+      local open = require("hali.open")
+      for _, media_type in ipairs(all_listed()) do
+        for _, spelled in ipairs(spellings(media_type)) do
+          -- <C-o> on an editable Resource, <CR> on a Resource that is not editable.
+          for _, case in ipairs({ { "system", true }, { "edit", false } }) do
+            H.reset()
+            local record = H.record({ media_type = spelled, editable = case[2] })
+            open.run(record, case[1])
+            local label = vim.inspect(spelled) .. " / " .. case[1]
+            assert.same({}, H.ui_open_calls(), label)
+            assert.is_not.equal("", H.notes_text(WARN), label)
+          end
+        end
+      end
+    end)
+
+    it("still opens other types, in any spelling", function()
+      local open = require("hali.open")
+      for _, media_type in ipairs({ "application/pdf", "application/x-desktops" }) do
+        for _, spelled in ipairs({ media_type, " " .. media_type:upper() .. ";charset=x" }) do
+          H.reset()
+          local record = H.record({ media_type = spelled, editable = false })
+          open.run(record, "edit")
+          assert.same({ vim.uri_from_fname(record.path) }, H.ui_open_calls(), spelled)
+        end
+      end
+    end)
+
+    it("treats a null media type as unknown, raising nothing in any action", function()
+      local open = require("hali.open")
+      for _, how in ipairs({ "edit", "split", "vsplit", "tab", "system", "yank" }) do
+        for _, editable in ipairs({ true, false }) do
+          H.reset()
+          local dir = H.tmpdir()
+          local path = H.write(dir .. "/null-type.txt", "x\n")
+          local record = H.record({ path = path, media_type = vim.NIL, editable = editable })
+          local label = how .. " / editable=" .. tostring(editable)
+          assert.is_true(pcall(open.run, record, how), label)
+          if how == "system" or (how == "edit" and not editable) then
+            assert.same({ vim.uri_from_fname(path) }, H.ui_open_calls(), label)
+          end
+        end
+      end
+    end)
+  end)
+
+  describe("in the picker's normal mode (reviewer 5)", function()
+    --- Like H.act, but with the prompt in normal mode.
+    local function act_in_normal_mode(record, key, count)
+      vim.cmd("Hali find")
+      local picker = H.wait_for_picker(count)
+      H.select(picker, record.id)
+      vim.cmd("stopinsert")
+      assert.is_true(
+        vim.wait(2000, function()
+          return vim.fn.mode() == "n"
+        end, 20),
+        "the prompt did not reach normal mode"
+      )
+      H.press(key)
+    end
+
+    it("<C-o> forces the OS opener", function()
+      H.serve({ stdout = OPEN })
+      local notes = resource("notes")
+      act_in_normal_mode(notes, "<C-o>", 8)
+      assert.same({ vim.uri_from_fname(notes.path) }, H.ui_open_calls())
+      assert.same({}, H.buffers_named(notes.path))
+      assert.is_false(H.picker_open())
+    end)
+
+    it("<C-y> puts the path in the register and says so", function()
+      H.serve({ stdout = OPEN })
+      local notes = resource("notes")
+      act_in_normal_mode(notes, "<C-y>", 8)
+      assert.is_equal(notes.path, vim.fn.getreg(vim.v.register))
+      assert.matches(notes.path, H.notes_text(vim.log.levels.INFO), 1, true)
+      assert.is_false(H.picker_open())
     end)
   end)
 end)

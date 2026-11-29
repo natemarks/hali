@@ -142,4 +142,88 @@ describe("the CLI call", function()
       assert.same({ H.FIND_LINE }, H.argv_lines())
     end)
   end)
+
+  describe("the shape of error text (security A8, reviewer 7)", function()
+    --- True when `text` is well-formed UTF-8 (LuaJIT has no utf8 library).
+    local function valid_utf8(text)
+      local i, n = 1, #text
+      while i <= n do
+        local b = text:byte(i)
+        local len = (b < 0x80 and 1)
+          or (b >= 0xC2 and b < 0xE0 and 2)
+          or (b >= 0xE0 and b < 0xF0 and 3)
+          or (b >= 0xF0 and b < 0xF5 and 4)
+          or nil
+        if len == nil or i + len - 1 > n then
+          return false
+        end
+        for j = i + 1, i + len - 1 do
+          local c = text:byte(j)
+          if c < 0x80 or c > 0xBF then
+            return false
+          end
+        end
+        i = i + len
+      end
+      return true
+    end
+
+    local function count(text, needle)
+      local _, n = text:gsub(needle, "")
+      return n
+    end
+
+    local function envelope(error_fields)
+      return vim.json.encode({
+        schema_version = 1,
+        error = vim.tbl_extend("force", { rule = "SOME_RULE", message = "short" }, error_fields),
+      })
+    end
+
+    it("caps raw stderr on a character boundary, leaving valid UTF-8", function()
+      -- 1 + 600 bytes: byte 500 falls in the middle of an é.
+      H.serve({ stderr_text = "x" .. string.rep("é", 300) .. "\n", exit = 2 })
+      H.setup()
+      find_without_picker()
+      local shown = H.wait_note(ERROR)
+      assert.is_true(valid_utf8(shown), "the message is cut inside a character")
+      local kept = count(shown, "é")
+      assert.is_true(kept >= 240 and kept <= 250, "kept " .. kept .. " of 300 é")
+    end)
+
+    it("gives a message without trailing whitespace for empty or blank stderr", function()
+      for _, stderr in ipairs({ "", "  \n\n" }) do
+        H.reset()
+        H.serve({ stderr_text = stderr, exit = 2 })
+        H.setup()
+        find_without_picker()
+        local shown = H.wait_note(ERROR)
+        assert.matches("2", shown, 1, true)
+        assert.is_nil(shown:find("%s$"), vim.inspect(shown))
+      end
+    end)
+
+    for _, field in ipairs({ "message", "suggested_fix", "suggested_command" }) do
+      it("caps the envelope's " .. field .. " at 500 characters, with an ellipsis", function()
+        local long = string.rep("é", 600)
+        H.serve({ stderr_text = envelope({ [field] = long }) .. "\n", exit = 1 })
+        H.setup()
+        find_without_picker()
+        local shown = H.wait_note(ERROR)
+        assert.is_true(valid_utf8(shown), "cut inside a character")
+        assert.is_true(count(shown, "é") <= 500, count(shown, "é") .. " é kept")
+        assert.is_true(count(shown, "é") >= 490, count(shown, "é") .. " é kept")
+        assert.matches("…", shown, 1, true)
+      end)
+    end
+
+    it("leaves a short envelope alone, without an ellipsis", function()
+      H.serve({ stderr_text = envelope({ suggested_fix = "do it" }) .. "\n", exit = 1 })
+      H.setup()
+      find_without_picker()
+      local shown = H.wait_note(ERROR)
+      assert.matches("do it", shown, 1, true)
+      assert.is_nil(shown:find("…", 1, true))
+    end)
+  end)
 end)

@@ -121,6 +121,27 @@ describe("hali.entry", function()
       assert.is_equal("/TMPX/files/notes.txt", entry.home_relative("/TMPX/files/notes.txt"))
     end)
 
+    it("copes with a trailing slash on HOME", function()
+      vim.env.HOME = "/TMP/"
+      assert.is_equal("~/files/a.txt", entry.home_relative("/TMP/files/a.txt"))
+    end)
+
+    it("leaves every path alone when HOME is the root directory", function()
+      vim.env.HOME = "/"
+      assert.is_equal("/files/a.txt", entry.home_relative("/files/a.txt"))
+    end)
+
+    it("leaves paths alone when HOME is unset or empty", function()
+      for _, home in ipairs({ "", vim.NIL }) do
+        vim.env.HOME = home ~= vim.NIL and home or nil
+        assert.is_equal("/TMP/files/a.txt", entry.home_relative("/TMP/files/a.txt"))
+      end
+    end)
+
+    it("maps HOME itself to ~", function()
+      assert.is_equal("~", entry.home_relative("/TMP"))
+    end)
+
     it("shows the home-relative path in the line", function()
       local text = entry.parts(H.by_title(open_config(), "notes"))
       assert.is_truthy(at(text, "~/files/notes.txt"))

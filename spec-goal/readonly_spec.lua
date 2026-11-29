@@ -125,6 +125,17 @@ describe("the read-only guarantee", function()
       "os.execute",
       "uv.spawn",
       "loop.spawn",
+      "nvim_call_function",
+      'vim.fn["system"]',
+      "vim.fn['system']",
+      'vim.cmd("!',
+      "vim.cmd('!",
+      "vim.cmd.terminal",
+      ":terminal",
+      "nvim_exec2",
+      "nvim_exec(",
+      'nvim_command("!',
+      "nvim_command('!",
     }
 
     local function sources()
