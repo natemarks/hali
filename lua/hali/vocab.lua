@@ -55,9 +55,8 @@ local function resources_of(kind, node)
       and vim.api.nvim_get_current_buf() == buf
   end
   cli.run({ "find", [k.flag] = node.id }, function(err, data)
-    if not moved then
-      vim.api.nvim_del_autocmd(watch)
-    end
+    -- Whatever the answer, the watch goes; `:autocmd!` may have removed it already.
+    pcall(vim.api.nvim_del_autocmd, watch)
     if err then
       vim.notify(err, vim.log.levels.ERROR)
       return

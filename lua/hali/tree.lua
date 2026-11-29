@@ -7,13 +7,21 @@ local M = {}
 --- The tree stops at this many rows, however many paths a diamond-heavy hierarchy has.
 M.MAX_ROWS = 10000
 
+--- The walk also stops after this many child visits (a child already on the path costs a visit
+--- but no row), so a hub-and-chain graph cannot freeze the editor.
+local MAX_STEPS = 10 * M.MAX_ROWS
+
+--- The shown indent stops growing at this many levels; a row's `depth` stays exact.
+local MAX_INDENT = 20
+
 local CHARS = 120
 
 --- The ordinal (what the fuzzy filter matches) is at most this many bytes.
 local ORDINAL_BYTES = 2000
 
 --- The rows of the tree over `nodes` (describe's list) whose parent ids are under `key`: a list
---- of `{ node = <node>, depth = <0 for a root> }`, and whether it was cut at `M.MAX_ROWS`.
+--- of `{ node = <node>, depth = <0 for a root> }`, and whether it was cut at `M.MAX_ROWS` rows or
+--- at ten times that many child visits.
 --- A root has no parent in the list. A node appears under each of its parents (once, however
 --- often it lists that parent) with its whole subtree; a node already on the path is not
 --- descended into; nodes no root reaches are walked afterwards as roots, in the list's order.
@@ -41,7 +49,7 @@ function M.rows(nodes, key)
   end
 
   local rows, reached, on_path = {}, {}, {}
-  local truncated = false
+  local truncated, steps = false, 0
 
   -- Walk the tree under `start` depth first; false once the cap is hit, so the walk stops there.
   local function walk(start)
@@ -69,7 +77,12 @@ function M.rows(nodes, key)
         stack[#stack] = nil
       else
         frame.next = frame.next + 1
-        if not on_path[child.id] and not enter(child, frame.depth + 1) then
+        steps = steps + 1
+        local over = steps > MAX_STEPS
+        if over then
+          truncated = true
+        end
+        if over or (not on_path[child.id] and not enter(child, frame.depth + 1)) then
           for _, open in ipairs(stack) do
             on_path[open.node.id] = nil
           end
@@ -115,19 +128,23 @@ function M.ordinal(node)
   local strings = strings_of(node)
   if strings.ordinal == nil then
     local parts, size = {}, 0
-    local values = { node.label, node.id }
-    for _, alt in ipairs(type(node.alt_labels) == "table" and node.alt_labels or {}) do
-      table.insert(values, alt)
-    end
-    for _, value in ipairs(values) do
-      if size >= ORDINAL_BYTES then
-        break
-      end
+    local function add(value)
       -- No more raw bytes than the room left: escaping only lengthens, so this is enough.
       local raw = type(value) == "string" and text.cap_bytes(value, ORDINAL_BYTES - size) or value
       local part = text.cap_bytes(text.sanitize(raw), ORDINAL_BYTES - size)
       table.insert(parts, part)
       size = size + #part + 1
+    end
+    add(node.label)
+    if size < ORDINAL_BYTES then
+      add(node.id)
+    end
+    local alts = type(node.alt_labels) == "table" and node.alt_labels or {}
+    for _, alt in ipairs(alts) do
+      if size >= ORDINAL_BYTES then
+        break
+      end
+      add(alt)
     end
     strings.ordinal = text.cap_bytes(table.concat(parts, " "), ORDINAL_BYTES)
   end
@@ -135,13 +152,13 @@ function M.ordinal(node)
 end
 
 --- The text of a row and its highlights (`{ { first_byte, end_byte }, group }`, end exclusive):
---- two spaces per level, the label, and `  #<id>` (`kind` "concept") or `  (<id>)` (`kind`
+--- two spaces per level (at most 20 levels), the label, and `  #<id>` (`kind` "concept") or `  (<id>)` (`kind`
 --- "type") when the id differs from the label. Label and id are sanitised (spec §9.3) and each
 --- cut at 120 characters.
 function M.line(row, kind)
   local node = row.node
   local strings = strings_of(node)
-  local line = ("  "):rep(row.depth) .. strings.label
+  local line = ("  "):rep(math.min(row.depth, MAX_INDENT)) .. strings.label
   local highlights = {}
   if node.id ~= node.label then
     local suffix, group

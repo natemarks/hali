@@ -77,6 +77,19 @@ local function relation(item)
     and type(item.resource.title) == "string"
 end
 
+--- A record of `find`'s `results[]`: string id, path and title.
+local function record(item)
+  return type(item) == "table"
+    and type(item.id) == "string"
+    and type(item.path) == "string"
+    and type(item.title) == "string"
+end
+
+--- Whether `v` is a non-negative integer.
+local function count(v)
+  return type(v) == "number" and v >= 0 and v == math.floor(v) and v < math.huge
+end
+
 --- Whether decoded stdout is a result of the subcommand. Unknown keys are ignored; the lists the
 --- pickers walk are checked item by item, so a malformed answer is an error, never a Lua error.
 local VALID = {
@@ -86,7 +99,9 @@ local VALID = {
       and type(data.relation_kinds) == "table"
   end,
   find = function(data)
-    return type(data.results) == "table"
+    return list_of(data.results, record)
+      and (data.truncated == nil or type(data.truncated) == "boolean")
+      and (data.total == nil or count(data.total))
   end,
   show = function(data)
     return type(data.resource) == "table"
