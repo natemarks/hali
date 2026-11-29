@@ -241,7 +241,7 @@ Sources:
 - txt and md are the tested and documented targets; JSON, TOML, shell scripts, source code and so on also open in Neovim.
 
 ### 5.3 Who opens
-The **Neovim plugin** opens files: `:edit` when `editable`, `vim.ui.open` (a detached `xdg-open`) otherwise. **The CLI never launches editors or GUI apps** (there is no `hali open` in v1).
+The **Neovim plugin** opens files: `:edit` when `editable`, `vim.ui.open` (a detached `xdg-open`) otherwise. **The CLI never launches editors or GUI apps** (there is no `hali open` in v1). Whatever `editable` says, the plugin never hands a launchable media type to the OS opener: `application/x-desktop`, executables (`application/x-executable`, `application/x-pie-executable`, `application/x-sharedlib`, Windows `.exe`/`.dll`/`.msi`/`.lnk` types, AppImage), shell scripts (`application/x-shellscript`) and Java archives. It refuses with a warning; `<CR>` on an editable one still edits it.
 
 ---
 
@@ -660,12 +660,12 @@ Source: [Repo layout for the CLI and nvim plugin](https://github.com/natemarks/m
 ### 13.2 Make targets
 | Target | Does |
 |---|---|
-| `static` | `fmt-check clippy dead-code unit audit shellcheck stylua-check lua-test` |
-| `static-check` | CI variant (check-only), run exactly once per PR and per push to `main` |
+| `static` | `fmt clippy dead-code unit audit shellcheck stylua` (formats; stylua 2.6.0 for the Lua files). Never needs Neovim |
+| `static-check` | CI variant (check-only: `fmt-check clippy dead-code unit audit shellcheck stylua-check`), run exactly once per PR and per push to `main` |
 | `unit` | `cargo test --features test-hooks`: every test that needs no outside software |
 | `unit-update-golden` | `INSTA_UPDATE=always cargo test --features test-hooks` |
 | `test-external` | `cargo test --features test-hooks -- --ignored`: the `#[ignore]`d tests that need outside software (the MIME database); not in `static` |
-| `lua-test` | headless Neovim + plenary-busted against the fake CLI |
+| `lua-test` | headless Neovim 0.12 + plenary-busted against a fake CLI that serves the golden JSON; fetches plenary.nvim and telescope.nvim at pinned revisions into `.deps/` (`lua-deps`). Not in `static`, `static-check` or `unit`: CI runs it in its own job |
 | `lua-install-test` | per-manager install smoke tests (`spec/install/`) |
 | `bench` | latency benchmark (§14.5); not in `static` |
 | `coverage` | `cargo llvm-cov` report; not in `static` |
