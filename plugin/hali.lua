@@ -8,7 +8,7 @@ vim.api.nvim_create_user_command("Hali", function(opts)
   require("hali").command(opts.fargs)
 end, {
   nargs = "?",
-  desc = "hali: find Resources",
+  desc = "hali: find Resources, or show the current buffer's Resource (find|info)",
   complete = function(arglead)
     local names = {}
     for name in pairs(require("hali").subcommands) do

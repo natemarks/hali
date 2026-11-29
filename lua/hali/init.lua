@@ -1,4 +1,5 @@
--- hali.nvim: find Resources from Neovim. Read-only: it only ever runs `hali find`.
+-- hali.nvim: find Resources from Neovim and show their metadata. Read-only: it only ever runs
+-- `hali find` and `hali show`.
 local M = {}
 
 --- `opts`: `cmd` (string or list, default "hali") and `max_results` (default 5000).
@@ -32,13 +33,18 @@ function M.find()
   end)
 end
 
-M.subcommands = { find = M.find }
+--- Show the current buffer's Resource as a floating metadata card.
+function M.info()
+  require("hali.info").show()
+end
+
+M.subcommands = { find = M.find, info = M.info }
 
 --- The `:Hali <subcommand>` entry point.
 function M.command(fargs)
   local run = M.subcommands[fargs[1] or ""]
   if run == nil then
-    vim.notify("hali: usage: :Hali find", vim.log.levels.ERROR)
+    vim.notify("hali: usage: :Hali find|info", vim.log.levels.ERROR)
     return
   end
   run()
