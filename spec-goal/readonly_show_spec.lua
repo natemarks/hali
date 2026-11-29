@@ -77,11 +77,11 @@ describe("the read-only guarantee with previews", function()
 
     vim.cmd("edit " .. vim.fn.fnameescape(unknown))
     vim.cmd("Hali info")
-    H.wait_note(vim.log.levels.INFO)
+    H.wait_note(vim.log.levels.INFO, 3000)
 
     vim.cmd("enew")
     vim.cmd("Hali info")
-    H.wait_note(vim.log.levels.WARN)
+    H.wait_note(vim.log.levels.WARN, 3000)
 
     for _, envelope in ipairs({
       { "cli_tag__unknown_concept_json_envelope", 1 },
@@ -90,7 +90,7 @@ describe("the read-only guarantee with previews", function()
       H.reset_ui()
       H.serve({ stderr = envelope[1], exit = envelope[2] })
       vim.cmd("Hali find")
-      H.wait_note(vim.log.levels.ERROR)
+      H.wait_note(vim.log.levels.ERROR, 3000)
     end
     H.settle(300)
 

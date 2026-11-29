@@ -444,12 +444,13 @@ function M.preview_lines(picker)
 end
 
 --- Wait until the picker's preview buffer holds `pattern` (plain text); return its lines.
---- Options: `timeout` (ms, default 5000) and `never` (plain text that must not appear in the
+--- Options: `timeout` (ms, default 3000) and `never` (plain text that must not appear in the
 --- preview at any poll: the spec fails when it does).
 function M.wait_preview(picker, pattern, opts)
   opts = opts or {}
+  assert(picker.previewer, "the picker has no previewer")
   local lines, forbidden
-  local ok = vim.wait(opts.timeout or 5000, function()
+  local ok = vim.wait(opts.timeout or 3000, function()
     lines = M.preview_lines(picker)
     local text = table.concat(lines, "\n")
     if opts.never and text:find(opts.never, 1, true) then
@@ -503,9 +504,13 @@ end
 
 --- Wait for the `:Hali info` float; return `win, buf`.
 function M.wait_float(timeout)
-  local ok = vim.wait(timeout or 5000, function()
+  -- A warning or an error means no float is coming: stop waiting, and say what was shown.
+  local ok = vim.wait(timeout or 3000, function()
     return #M.hali_floats() > 0
+      or M.notes_text(vim.log.levels.ERROR) ~= ""
+      or M.notes_text(vim.log.levels.WARN) ~= ""
   end, 20)
+  ok = ok and #M.hali_floats() > 0
   assert(ok, "no float opened; notifications: " .. vim.inspect(M.notes))
   return M.hali_float()
 end
