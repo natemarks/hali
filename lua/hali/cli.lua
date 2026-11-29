@@ -1,10 +1,38 @@
--- The only module that starts a process, and only ever `hali find --json`.
+-- The only module that starts a process, and only ever `hali find --json` or `hali show --json`.
 local config = require("hali.config")
+local text = require("hali.text")
 
 local M = {}
 
--- The sole subcommands the plugin may run. Anything else is refused without spawning.
-local READ_ONLY = { find = true }
+--- The allow-list: for each subcommand the plugin may run, the argv after the command. A builder
+--- gets the caller's args and returns that argv, or nil and why the args are refused.
+local BUILD = {
+  find = function(args)
+    if #args ~= 1 or vim.tbl_count(args) ~= 1 then
+      return nil, "hali: find takes no arguments here"
+    end
+    return { "find", "--json", "--limit", string.format("%d", config.get().max_results) }
+  end,
+  show = function(args)
+    local ref = args[2]
+    if #args ~= 2 or vim.tbl_count(args) ~= 2 or type(ref) ~= "string" or ref == "" then
+      return nil, "hali: show takes exactly one ref, a non-empty string"
+    end
+    -- After `--`, a ref that starts with `-` is never read as an option.
+    return { "show", "--json", "--", ref }
+  end,
+}
+
+--- Whether decoded stdout is a result of the subcommand.
+local VALID = {
+  find = function(data)
+    return type(data.results) == "table"
+  end,
+  show = function(data)
+    return type(data.resource) == "table"
+  end,
+}
+
 -- Raw stderr is capped in bytes, envelope fields in characters; never inside a UTF-8 character.
 local STDERR_CAP = 500
 local FIELD_CAP = 500
@@ -12,80 +40,104 @@ local FIELD_CAP = 500
 --- Fixed 15 s; a field only so the specs can shorten it.
 M.timeout_ms = 15000
 
-local function decode(text)
-  local ok, value = pcall(vim.json.decode, text)
+local function decode(s)
+  local ok, value = pcall(vim.json.decode, s)
   if ok and type(value) == "table" then
     return value
   end
   return nil
 end
 
---- At most `cap` bytes of `text`, cut before a UTF-8 continuation byte.
-local function cap_bytes(text, cap)
-  if #text <= cap then
-    return text
+--- At most `cap` bytes of `s`, cut before a UTF-8 continuation byte.
+local function cap_bytes(s, cap)
+  if #s <= cap then
+    return s
   end
   local cut = cap
-  while cut > 0 and bit.band(text:byte(cut + 1), 0xC0) == 0x80 do
+  while cut > 0 and bit.band(s:byte(cut + 1), 0xC0) == 0x80 do
     cut = cut - 1
   end
-  return text:sub(1, cut)
+  return s:sub(1, cut)
 end
 
---- At most `FIELD_CAP` characters of `text`, the last one `…` when it was cut.
-local function cap_field(text)
-  text = tostring(text)
-  if vim.fn.strchars(text) <= FIELD_CAP then
-    return text
+--- At most `FIELD_CAP` characters of `s`, the last one `…` when it was cut.
+local function cap_field(s)
+  s = tostring(s)
+  if vim.fn.strchars(s) <= FIELD_CAP then
+    return s
   end
-  return vim.fn.strcharpart(text, 0, FIELD_CAP - 1) .. "…"
+  return vim.fn.strcharpart(s, 0, FIELD_CAP - 1) .. "…"
 end
 
---- The text of an error envelope: message, fix, then the suggested command (shown, never run).
-local function envelope_text(envelope)
-  local lines = { "hali: " .. cap_field(envelope.error.message) }
-  if type(envelope.error.suggested_fix) == "string" then
-    table.insert(lines, cap_field(envelope.error.suggested_fix))
-  end
-  if type(envelope.error.suggested_command) == "string" then
-    table.insert(lines, "Suggested command: " .. cap_field(envelope.error.suggested_command))
+--- Each line of `s` sanitised (spec §9.3), the line breaks kept.
+local function sanitize_lines(s)
+  local lines = vim.split(s, "\n", { plain = true })
+  for i, line in ipairs(lines) do
+    lines[i] = text.sanitize(line)
   end
   return table.concat(lines, "\n")
 end
 
---- (err, data) for a finished process.
-local function handle(result)
+--- The text of an error envelope: message, fix, then the suggested command (shown, never run).
+--- Each field is sanitised, so the text is safe for a notification or a buffer.
+local function envelope_text(envelope)
+  local function field(value)
+    return text.sanitize(cap_field(value))
+  end
+  local lines = { "hali: " .. field(envelope.error.message) }
+  if type(envelope.error.suggested_fix) == "string" then
+    table.insert(lines, field(envelope.error.suggested_fix))
+  end
+  if type(envelope.error.suggested_command) == "string" then
+    table.insert(lines, "Suggested command: " .. field(envelope.error.suggested_command))
+  end
+  return table.concat(lines, "\n")
+end
+
+--- (err, data, envelope) for a finished process of subcommand `sub`.
+local function handle(sub, result)
   if result.code == 124 and result.signal ~= 0 then
-    return "hali: find timed out after " .. (M.timeout_ms / 1000) .. " s", nil
+    return "hali: " .. sub .. " timed out after " .. (M.timeout_ms / 1000) .. " s", nil, nil
   end
   if result.code ~= 0 then
     local envelope = decode(result.stderr or "")
     if envelope and type(envelope.error) == "table" and envelope.error.message then
-      return envelope_text(envelope), nil
+      return envelope_text(envelope), nil, envelope
     end
     local stderr = vim.trim(cap_bytes(vim.trim(result.stderr or ""), STDERR_CAP))
-    local text = "hali: find failed (exit " .. result.code .. ")"
+    local message = "hali: " .. sub .. " failed (exit " .. result.code .. ")"
     if stderr ~= "" then
-      text = text .. ": " .. stderr
+      message = message .. ": " .. sanitize_lines(stderr)
     end
-    return text, nil
+    return message, nil, nil
   end
   local data = decode(result.stdout or "")
-  if data == nil or type(data.results) ~= "table" then
-    return "hali: find printed output that is not a find result", nil
+  if data == nil or not VALID[sub](data) then
+    return "hali: " .. sub .. " printed output that is not a " .. sub .. " result", nil, nil
   end
-  return nil, data
+  return nil, data, nil
 end
 
---- Run a read-only hali subcommand asynchronously; `on_done(err, data)` runs on the main loop.
---- `err` is a message for the user (or nil), `data` the decoded JSON.
+--- Run a read-only hali subcommand asynchronously: `{ "find" }` or `{ "show", <ref> }`.
+--- `on_done(err, data, envelope)` always runs on the main loop: `err` is a message for the user
+--- (or nil), `data` the decoded JSON, `envelope` the decoded error envelope when there was one.
+--- Returns the `vim.system` handle, or nil when nothing was started.
 function M.run(args, on_done)
-  local sub = args[1]
-  if type(sub) ~= "string" or not READ_ONLY[sub] then
+  local function refuse(message)
     vim.schedule(function()
-      on_done("hali: the plugin only runs find, not `" .. tostring(sub) .. "`", nil)
+      on_done(message, nil, nil)
     end)
-    return
+  end
+  local sub = type(args) == "table" and args[1] or nil
+  local build = type(sub) == "string" and BUILD[sub] or nil
+  if build == nil then
+    refuse("hali: the plugin only runs find and show, not `" .. text.sanitize(tostring(sub)) .. "`")
+    return nil
+  end
+  local tail, why = build(args)
+  if tail == nil then
+    refuse(why)
+    return nil
   end
   local settings = config.get()
   local argv = {}
@@ -94,18 +146,25 @@ function M.run(args, on_done)
   else
     table.insert(argv, settings.cmd)
   end
-  vim.list_extend(argv, { "find", "--json", "--limit", string.format("%d", settings.max_results) })
+  vim.list_extend(argv, tail)
 
-  local ok, err = pcall(vim.system, argv, { text = true, timeout = M.timeout_ms }, function(result)
-    vim.schedule(function()
-      on_done(handle(result))
-    end)
-  end)
+  local ok, started = pcall(
+    vim.system,
+    argv,
+    { text = true, timeout = M.timeout_ms },
+    function(result)
+      vim.schedule(function()
+        on_done(handle(sub, result))
+      end)
+    end
+  )
   if not ok then
-    vim.schedule(function()
-      on_done("hali: cannot run `" .. argv[1] .. "`: " .. tostring(err), nil)
-    end)
+    refuse(
+      "hali: cannot run `" .. text.sanitize(argv[1]) .. "`: " .. text.sanitize(tostring(started))
+    )
+    return nil
   end
+  return started
 end
 
 return M
