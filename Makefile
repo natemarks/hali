@@ -24,6 +24,32 @@ RELEASE_SCRIPTS := scripts/install.sh scripts/release-lib.sh scripts/dist.sh scr
 shellcheck: ## check shell scripts (the release scripts and install.sh at default severity)
 	git ls-files 'scripts/*.sh' | xargs -r shellcheck --severity=error --format=gcc
 	git ls-files -- $(RELEASE_SCRIPTS) | xargs -r shellcheck --external-sources --format=gcc
+	shellcheck --format=gcc spec/fixtures/hali
+
+# Lua (the Neovim plugin): stylua is pinned; lua-test needs Neovim 0.12 and stays out of the gate.
+STYLUA_VERSION := 2.6.0
+STYLUA_GUARD = test "$$(stylua --version 2>/dev/null)" = "stylua $(STYLUA_VERSION)" || { echo "error: stylua $(STYLUA_VERSION) is required (cargo install stylua --locked --version $(STYLUA_VERSION))" >&2; exit 1; }
+
+stylua: ## format the Lua files with stylua 2.6.0
+	@$(STYLUA_GUARD)
+	git ls-files -z '*.lua' | xargs -0 -r stylua
+
+stylua-check: ## check the Lua formatting with stylua 2.6.0 (CI)
+	@$(STYLUA_GUARD)
+	git ls-files -z '*.lua' | xargs -0 -r stylua --check
+
+# Pinned by commit: Dependabot cannot see these. Bump by hand.
+PLENARY_REV := 74b06c6c75e4eeb3108ec01852001636d85a932b
+TELESCOPE_REV := 7d324792b7943e4aa16ad007212e6acc6f9fe335
+LUA_SPECS ?= spec
+# Exported, never spliced into the recipe: a value reaches the scripts as data, whatever it holds.
+export PLENARY_REV TELESCOPE_REV LUA_SPECS HALI_PLENARY_DIR HALI_TELESCOPE_DIR
+
+lua-deps: ## fetch the pinned plenary.nvim and telescope.nvim into .deps/ (skipped when HALI_PLENARY_DIR / HALI_TELESCOPE_DIR are set)
+	@scripts/lua-deps.sh
+
+lua-test: lua-deps ## run the plugin specs headless (needs Neovim 0.12; LUA_SPECS=<dir>, default spec)
+	@scripts/lua-test.sh
 
 unit: ## run unit and CLI tests that need no outside software (with test-hooks)
 	cargo test --features test-hooks
@@ -42,9 +68,9 @@ bench: ## latency benchmark: hali find --json over 1k and 10k Resources (release
 
 .PHONY: bench
 
-static-check: fmt-check clippy dead-code unit audit shellcheck ## run all static checks, check-only (CI)
+static-check: fmt-check clippy dead-code unit audit shellcheck stylua-check ## run all static checks, check-only (CI)
 
-static: fmt clippy dead-code unit audit shellcheck ## run all static checks with auto-format
+static: fmt clippy dead-code unit audit shellcheck stylua ## run all static checks with auto-format
 
 PREFIX ?= $(HOME)/.local
 BINDIR ?= $(PREFIX)/bin
@@ -99,7 +125,7 @@ release-publish: ## release step 2, after the bump PR is merged: dist, tag, GitH
 clean-cache: ## clean Rust build artifacts
 	cargo clean
 
-.PHONY: install help fmt fmt-check clippy dead-code audit shellcheck unit unit-update-golden test-external integration static static-check clean-cache
+.PHONY: stylua stylua-check lua-deps lua-test install help fmt fmt-check clippy dead-code audit shellcheck unit unit-update-golden test-external integration static static-check clean-cache
 
 # AI loop: see "AI loop" in AGENTS.md
 GOAL_STATIC ?= static-check
