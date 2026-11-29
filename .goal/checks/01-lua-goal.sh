@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Goal map 11: the six Lua goal specs in spec-goal/ pass through `make lua-test LUA_SPECS=spec-goal`.
+# Goal map 11: the Lua goal specs in spec-goal/ pass through `make lua-test LUA_SPECS=spec-goal`.
 # Needs nvim 0.12 and plenary/telescope (HALI_PLENARY_DIR / HALI_TELESCOPE_DIR, else .deps/).
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
@@ -12,7 +12,7 @@ missing() {
 
 command -v nvim > /dev/null || missing "nvim on PATH (Neovim 0.12)"
 
-specs=(schema_version health select neovim_version packspec helpdoc)
+specs=(schema_version health select select_ordering neovim_version packspec helpdoc)
 for name in "${specs[@]}"; do
     [ -f "spec-goal/${name}_spec.lua" ] || missing "spec-goal/${name}_spec.lua"
 done
