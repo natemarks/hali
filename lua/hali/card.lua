@@ -7,6 +7,11 @@ local M = {}
 local sanitize = text.sanitize
 
 local MAX_RELATIONS = 50
+-- The title and tags lines are cut at this many characters, `…` included.
+local LINE_CHARS = 120
+-- With a `[missing]`/`[stale]` marker after it, the title also fits in this many columns, so the
+-- marker stays within the first 140 even for wide characters.
+local MARKED_TITLE_COLUMNS = 120
 local MISSING_HINT =
   "Missing: the file is not at its recorded path. Run hali relink to find it, or hali relink <id> <new path>."
 local STALE_HINT =
@@ -26,6 +31,21 @@ vim.api.nvim_create_autocmd("ColorScheme", {
 })
 
 local ns = vim.api.nvim_create_namespace("hali_card")
+
+--- `s` (already sanitised, so Vim's string functions are safe on it) cut to `columns` display
+--- columns, the last character `…` when it was cut.
+local function fit_columns(s, columns)
+  if vim.fn.strdisplaywidth(s) <= columns then
+    return s
+  end
+  local n = vim.fn.strchars(s)
+  local cut
+  repeat
+    n = n - 1
+    cut = vim.fn.strcharpart(s, 0, n) .. "…"
+  until n == 0 or vim.fn.strdisplaywidth(cut) <= columns
+  return cut
+end
 
 --- `<n> B` below 1 KiB, else `%.1f <unit> (<n> B)`.
 local function size(n)
@@ -111,7 +131,8 @@ function M.render(resource, opts)
     add(sanitize(opts.note))
   end
 
-  local title = sanitize(resource.title)
+  -- Cut after sanitising, so an escape cannot be split into a raw control character.
+  local title = text.truncate(sanitize(resource.title), LINE_CHARS)
   local marker, marker_group, hint
   if resource.missing == true then
     marker, marker_group, hint = "[missing]", "HaliMissing", MISSING_HINT
@@ -119,6 +140,7 @@ function M.render(resource, opts)
     marker, marker_group, hint = "[stale]", "HaliStale", STALE_HINT
   end
   if marker then
+    title = fit_columns(title, MARKED_TITLE_COLUMNS)
     add(title .. "  " .. marker)
     hl("HaliCardTitle", 0, #title)
     hl(marker_group, #title + 2, #title + 2 + #marker)
@@ -132,7 +154,8 @@ function M.render(resource, opts)
     media = media .. "  ↗ opens with the system opener"
   end
   field("Types", types_text(resource.types))
-  field("Tags", tags_text(resource.tags))
+  add(text.truncate(("%-12s%s"):format("Tags", tags_text(resource.tags)), LINE_CHARS))
+  hl("HaliCardLabel", 0, #"Tags")
   field("Media type", media)
   field("Size", size(resource.byte_size))
   field("Modified", sanitize(resource.modified))

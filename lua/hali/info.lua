@@ -40,7 +40,7 @@ local function open_float(resource)
     style = "minimal",
     border = "rounded",
   }
-  local title = vim.fn.strcharpart(text.sanitize(resource.title), 0, TITLE_CHARS)
+  local title = text.truncate(text.sanitize(resource.title), TITLE_CHARS)
   if title ~= "" then
     config.title = title
     config.title_pos = "center"
@@ -49,6 +49,8 @@ local function open_float(resource)
   close(current_win)
   local win = vim.api.nvim_open_win(buf, true, config)
   current_win = win
+  -- Long lines are cut, never wrapped: one row per card line.
+  vim.wo[win].wrap = false
   for _, key in ipairs({ "q", "<Esc>" }) do
     vim.keymap.set("n", key, function()
       close(win)
@@ -68,9 +70,16 @@ end
 
 local function not_cataloged(path)
   local safe = text.sanitize(path)
-  if safe ~= path then
-    -- A control or invisible character: no command to copy, since it would not be this path.
-    vim.notify("hali: " .. safe .. " is not cataloged.", vim.log.levels.INFO)
+  -- A control or invisible character, or a backslash (which some shells read even inside single
+  -- quotes): no command to copy, since it might not name this path.
+  if safe ~= path or path:find("\\", 1, true) then
+    vim.notify(
+      "hali: "
+        .. safe
+        .. " is not cataloged. Its path holds a character that is not safe to copy into a"
+        .. " shell command: quote it by hand to catalog it.",
+      vim.log.levels.INFO
+    )
     return
   end
   vim.notify(
@@ -79,15 +88,25 @@ local function not_cataloged(path)
   )
 end
 
+--- The absolute path of the file that buffer `bufnr` holds, symlinks not resolved (so `show` is
+--- asked even when the file is gone), or nil for a buffer that holds no file: a special buftype,
+--- no name, or a `scheme://` name.
+function M.buffer_path(bufnr)
+  local name = vim.api.nvim_buf_get_name(bufnr)
+  if vim.bo[bufnr].buftype ~= "" or name == "" or name:match("^%a[%w+.-]*://") then
+    return nil
+  end
+  return vim.fn.fnamemodify(name, ":p")
+end
+
 --- Show the card of the current buffer's file.
 function M.show()
-  local name = vim.api.nvim_buf_get_name(0)
-  if vim.bo.buftype ~= "" or name == "" or name:match("^%a[%w+.-]*://") then
+  local buf = vim.api.nvim_get_current_buf()
+  local path = M.buffer_path(buf)
+  if path == nil then
     vim.notify("hali: :Hali info needs a buffer that holds a file", vim.log.levels.WARN)
     return
   end
-  -- Absolute, symlinks not resolved: `show` is asked even when the file is gone.
-  local path = vim.fn.fnamemodify(name, ":p")
   require("hali.cli").run({ "show", path }, function(err, data, envelope)
     if err then
       if envelope and envelope.error.rule == "UNKNOWN_RESOURCE" then
@@ -97,7 +116,10 @@ function M.show()
       end
       return
     end
-    open_float(data.resource)
+    -- Only over the buffer it was asked from: never steal the focus from where the user went.
+    if vim.api.nvim_get_current_buf() == buf then
+      open_float(data.resource)
+    end
   end)
 end
 
