@@ -1,9 +1,20 @@
 #!/usr/bin/env bash
-# Fetch the pinned plenary.nvim and telescope.nvim into .deps/ (dev and CI only).
-# HALI_PLENARY_DIR / HALI_TELESCOPE_DIR name an existing copy instead: nothing is fetched then.
-# Reads PLENARY_REV and TELESCOPE_REV from the environment (make exports them).
+# Fetch the pinned plenary.nvim and telescope.nvim into .deps/ (dev and CI only); with the one
+# argument `lazy`, fetch the pinned lazy.nvim into .deps/lazy.nvim instead (for lua-install-test).
+# HALI_PLENARY_DIR / HALI_TELESCOPE_DIR / HALI_LAZY_DIR name an existing copy instead: nothing is
+# fetched then. Reads PLENARY_REV, TELESCOPE_REV and LAZY_REV from the environment (make exports
+# them).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+
+case "$#:${1:-}" in
+0:) what=specs ;;
+1:lazy) what=lazy ;;
+*)
+    echo "usage: scripts/lua-deps.sh [lazy]" >&2
+    exit 2
+    ;;
+esac
 
 # fetch <url> <rev> <dir>: leave <dir> a clean checkout of exactly <rev>, verified with rev-parse.
 # A failed fetch removes the <dir> it created, so a retry starts afresh.
@@ -35,6 +46,12 @@ fetch() {
     fi
 }
 
+if [ "$what" = lazy ]; then
+    if [ -z "${HALI_LAZY_DIR:-}" ]; then
+        fetch https://github.com/folke/lazy.nvim "${LAZY_REV:-}" .deps/lazy.nvim
+    fi
+    exit 0
+fi
 if [ -z "${HALI_PLENARY_DIR:-}" ]; then
     fetch https://github.com/nvim-lua/plenary.nvim "${PLENARY_REV:-}" .deps/plenary.nvim
 fi

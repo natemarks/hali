@@ -41,9 +41,11 @@ stylua-check: ## check the Lua formatting with stylua 2.6.0 (CI)
 # Pinned by commit: Dependabot cannot see these. Bump by hand.
 PLENARY_REV := 74b06c6c75e4eeb3108ec01852001636d85a932b
 TELESCOPE_REV := 7d324792b7943e4aa16ad007212e6acc6f9fe335
+# lazy.nvim v11.17.5, for lua-install-test only.
+LAZY_REV := 85c7ff3711b730b4030d03144f6db6375044ae82
 LUA_SPECS ?= spec
 # Exported, never spliced into the recipe: a value reaches the scripts as data, whatever it holds.
-export PLENARY_REV TELESCOPE_REV LUA_SPECS HALI_PLENARY_DIR HALI_TELESCOPE_DIR
+export PLENARY_REV TELESCOPE_REV LAZY_REV LUA_SPECS HALI_PLENARY_DIR HALI_TELESCOPE_DIR HALI_LAZY_DIR
 
 lua-deps: ## fetch the pinned plenary.nvim and telescope.nvim into .deps/ (skipped when HALI_PLENARY_DIR / HALI_TELESCOPE_DIR are set)
 	@scripts/lua-deps.sh
@@ -52,6 +54,11 @@ lua-test: ## run the plugin specs headless (needs Neovim 0.12; LUA_SPECS=<dir>, 
 	@command -v nvim > /dev/null || { echo "error: nvim (Neovim 0.12) is required for lua-test" >&2; exit 1; }
 	@scripts/lua-deps.sh
 	@scripts/lua-test.sh
+
+lua-install-test: ## install the plugin offline through lazy.nvim (pinned) and vim.pack, then check :Hali, health and :help (needs Neovim 0.12 and git; not in static)
+	@command -v nvim > /dev/null || { echo "error: nvim (Neovim 0.12) is required for lua-install-test" >&2; exit 1; }
+	@scripts/lua-deps.sh lazy
+	@scripts/lua-install-test.sh
 
 unit: ## run unit and CLI tests that need no outside software (with test-hooks)
 	cargo test --features test-hooks
@@ -127,7 +134,7 @@ release-publish: ## release step 2, after the bump PR is merged: dist, tag, GitH
 clean-cache: ## clean Rust build artifacts
 	cargo clean
 
-.PHONY: stylua stylua-check lua-deps lua-test install help fmt fmt-check clippy dead-code audit shellcheck unit unit-update-golden test-external integration static static-check clean-cache
+.PHONY: stylua stylua-check lua-deps lua-test lua-install-test install help fmt fmt-check clippy dead-code audit shellcheck unit unit-update-golden test-external integration static static-check clean-cache
 
 # AI loop: see "AI loop" in AGENTS.md
 GOAL_STATIC ?= static-check
