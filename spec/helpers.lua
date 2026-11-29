@@ -17,11 +17,14 @@ local FAKE_ENV = {
   "HALI_FAKE_EXIT",
   "HALI_FAKE_SLEEP",
   "HALI_FAKE_LOG",
+  "HALI_FAKE_ROUTES",
 }
 local original_path = vim.env.PATH
 local original_home = vim.env.HOME
 local original_notify = vim.notify
 local original_cwd = vim.fn.getcwd()
+local original_columns = vim.o.columns
+local original_lines = vim.o.lines
 
 M.notes = {}
 
@@ -115,9 +118,13 @@ function M.reset()
   vim.env.PATH = M.fixture_dir .. ":" .. original_path
   vim.env.HOME = original_home
   vim.api.nvim_set_current_dir(original_cwd)
+  M.routes_path = nil
   M.log_path = M.tmpdir() .. "/argv.log"
   vim.env.HALI_FAKE_LOG = M.log_path
   M.reset_ui()
+  -- After the pickers are closed: Telescope would redraw an open picker at the new size.
+  vim.o.columns = original_columns
+  vim.o.lines = original_lines
 
   local hali = package.loaded["hali"]
   if hali then
@@ -131,6 +138,12 @@ end
 
 --- Close what a spec opened: pickers, splits, tabs, buffers. Call it from `after_each`.
 function M.cleanup()
+  -- Close a picker the way a user does, so Telescope tears its windows (and a preview) down
+  -- before the screen size changes back.
+  local prompt = M.picker_buf()
+  if prompt then
+    pcall(require("telescope.actions").close, prompt)
+  end
   pcall(vim.cmd, "stopinsert")
   pcall(vim.cmd, "silent! tabonly")
   pcall(vim.cmd, "silent! only")
@@ -345,6 +358,196 @@ function M.act(record, key, count)
   local picker = M.wait_for_picker(count)
   M.select(picker, record.id)
   M.press(key)
+end
+
+-- ---- show routes, the wide screen, previews and the info float (#30) ---------------------------
+
+--- The argv line the fake logs for `cli.run({ "show", ref })`.
+function M.show_line(ref)
+  return "show\t--json\t--\t" .. ref
+end
+
+--- A `show` resource built from a find record: no relations and a catalog record, both
+--- overridable through `fields`.
+function M.show_resource(record, fields)
+  return vim.tbl_extend("force", record, {
+    relations = {},
+    catalog_record = {
+      id = "0192f0c4-0000-7000-8000-0000000000cc",
+      issued = "2026-10-24T09:30:00Z",
+      modified = "2026-10-24T09:30:00Z",
+      attributed_to = { id = "0192f0c4-0000-7000-8000-0000000000dd", name = "Tester" },
+    },
+  }, fields or {})
+end
+
+--- Route one call of the fake `hali` by subcommand and last argument. The first route that
+--- matches wins, so give a specific `ref` before a `*` one. Fields: `sub` (default "show"),
+--- `ref` (default "*"), the answer as for `serve` (`stdout`, `stderr`, `stdout_text`,
+--- `stderr_text`) or `resource` (a show envelope around that Resource), `exit`, `sleep`.
+--- A call no route matches gets the `serve` answer.
+function M.route(opts)
+  local dir = M.tmpdir()
+  if opts.resource then
+    opts.stdout_text = vim.json.encode({ schema_version = 1, resource = opts.resource }) .. "\n"
+  end
+  local out, err = "-", "-"
+  if opts.stdout then
+    out = M.snap(opts.stdout)
+  elseif opts.stdout_text then
+    out = M.write(dir .. "/stdout", opts.stdout_text)
+  end
+  if opts.stderr then
+    err = M.snap(opts.stderr)
+  elseif opts.stderr_text then
+    err = M.write(dir .. "/stderr", opts.stderr_text)
+  end
+  if M.routes_path == nil then
+    M.routes_path = M.tmpdir() .. "/routes"
+    vim.env.HALI_FAKE_ROUTES = M.routes_path
+  end
+  local file = assert(io.open(M.routes_path, "ab"))
+  file:write(table.concat({
+    opts.sub or "show",
+    opts.ref or "*",
+    out,
+    err,
+    tostring(opts.exit or 0),
+    tostring(opts.sleep or "-"),
+  }, "\t") .. "\n")
+  file:close()
+end
+
+--- Widen the screen to 200x50, where Telescope shows a preview. `reset` restores 80x24.
+function M.wide()
+  vim.o.columns = 200
+  vim.o.lines = 50
+end
+
+--- The buffer of the picker's preview, or nil.
+function M.preview_buf(picker)
+  local previewer = picker.previewer
+  local bufnr = previewer and previewer.state and previewer.state.bufnr
+  if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
+    return bufnr
+  end
+  return nil
+end
+
+--- The lines of the picker's preview buffer (none when it has no preview buffer yet).
+function M.preview_lines(picker)
+  local bufnr = M.preview_buf(picker)
+  if bufnr == nil then
+    return {}
+  end
+  return vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+end
+
+--- Wait until the picker's preview buffer holds `pattern` (plain text); return its lines.
+--- Options: `timeout` (ms, default 5000) and `never` (plain text that must not appear in the
+--- preview at any poll: the spec fails when it does).
+function M.wait_preview(picker, pattern, opts)
+  opts = opts or {}
+  local lines, forbidden
+  local ok = vim.wait(opts.timeout or 5000, function()
+    lines = M.preview_lines(picker)
+    local text = table.concat(lines, "\n")
+    if opts.never and text:find(opts.never, 1, true) then
+      forbidden = text
+      return true
+    end
+    return text:find(pattern, 1, true) ~= nil
+  end, 20)
+  if forbidden ~= nil then
+    error("the preview showed " .. opts.never .. ":\n" .. forbidden)
+  end
+  assert(ok, "the preview never held " .. pattern .. "; it holds:\n" .. table.concat(lines, "\n"))
+  return lines
+end
+
+--- Every highlight group applied in a buffer (by extmark or highlight call), as a set.
+function M.buffer_groups(bufnr)
+  local groups = {}
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(bufnr, -1, 0, -1, { details = true })) do
+    local group = mark[4].hl_group
+    if group then
+      groups[group] = true
+    end
+  end
+  return groups
+end
+
+--- The floating windows that are not Telescope's (what `:Hali info` opens).
+function M.hali_floats()
+  local floats = {}
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_get_config(win).relative ~= "" then
+      local buf = vim.api.nvim_win_get_buf(win)
+      if not vim.bo[buf].filetype:match("^Telescope") and vim.bo[buf].buftype ~= "prompt" then
+        table.insert(floats, win)
+      end
+    end
+  end
+  return floats
+end
+
+--- The one `:Hali info` float as `win, buf`, or nil when there is none. Fails on two.
+function M.hali_float()
+  local floats = M.hali_floats()
+  assert(#floats <= 1, "more than one float is open: " .. #floats)
+  if #floats == 0 then
+    return nil
+  end
+  return floats[1], vim.api.nvim_win_get_buf(floats[1])
+end
+
+--- Wait for the `:Hali info` float; return `win, buf`.
+function M.wait_float(timeout)
+  local ok = vim.wait(timeout or 5000, function()
+    return #M.hali_floats() > 0
+  end, 20)
+  assert(ok, "no float opened; notifications: " .. vim.inspect(M.notes))
+  return M.hali_float()
+end
+
+--- Record every way the plugin could start a process (`vim.system` also shows as `uv.spawn`,
+--- which is what it calls). `watch.spawned()` is the list of command lines started since;
+--- `watch.restore()` puts every function back.
+function M.watch_spawns()
+  local calls, saved = {}, {}
+  local function wrap(tbl, name, label)
+    local original = tbl[name]
+    table.insert(saved, { tbl, name, rawget(tbl, name) })
+    tbl[name] = function(...)
+      table.insert(calls, { label = label, args = { ... } })
+      return original(...)
+    end
+  end
+  wrap(vim.fn, "system", "vim.fn.system")
+  wrap(vim.fn, "systemlist", "vim.fn.systemlist")
+  wrap(vim.fn, "jobstart", "vim.fn.jobstart")
+  wrap(io, "popen", "io.popen")
+  wrap(os, "execute", "os.execute")
+  wrap(vim.uv, "spawn", "uv.spawn")
+  local watch = {}
+  function watch.spawned()
+    local lines = {}
+    for _, call in ipairs(calls) do
+      if call.label == "uv.spawn" then
+        local options = type(call.args[2]) == "table" and call.args[2] or {}
+        table.insert(lines, call.args[1] .. " " .. table.concat(options.args or {}, " "))
+      else
+        table.insert(lines, call.label .. " " .. vim.inspect(call.args))
+      end
+    end
+    return lines
+  end
+  function watch.restore()
+    for i = #saved, 1, -1 do
+      saved[i][1][saved[i][2]] = saved[i][3]
+    end
+  end
+  return watch
 end
 
 return M

@@ -6,6 +6,12 @@
 #   HALI_FAKE_EXIT    exit status (default 0)
 #   HALI_FAKE_SLEEP   seconds to sleep before answering (default none)
 #   HALI_FAKE_LOG     file that gets one line per call: the arguments, tab separated
+#   HALI_FAKE_ROUTES  file of routes, one per line, six tab-separated fields:
+#                       subcommand  last-argument-or-*  stdout-file-or--  stderr-file-or--
+#                       exit-status  sleep-seconds-or--
+#                     The first line whose subcommand is the first argument and whose second
+#                     field is `*` or the last argument wins; its fields replace the HALI_FAKE_*
+#                     answer above. No route matches: the HALI_FAKE_* answer is used.
 
 if [ -n "${HALI_FAKE_LOG:-}" ]; then
     tab=$(printf '\t')
@@ -18,8 +24,39 @@ if [ -n "${HALI_FAKE_LOG:-}" ]; then
     printf '%s\n' "$line" >> "$HALI_FAKE_LOG"
 fi
 
-if [ -n "${HALI_FAKE_SLEEP:-}" ]; then
-    sleep "$HALI_FAKE_SLEEP"
+stdout_file=${HALI_FAKE_STDOUT:-}
+stderr_file=${HALI_FAKE_STDERR:-}
+exit_status=${HALI_FAKE_EXIT:-0}
+sleep_secs=${HALI_FAKE_SLEEP:-}
+
+if [ -n "${HALI_FAKE_ROUTES:-}" ] && [ -f "$HALI_FAKE_ROUTES" ]; then
+    tab=$(printf '\t')
+    last=""
+    for arg in "$@"; do
+        last=$arg
+    done
+    while IFS=$tab read -r r_sub r_ref r_out r_err r_exit r_sleep; do
+        if [ "$r_sub" = "${1:-}" ] && { [ "$r_ref" = "*" ] || [ "$r_ref" = "$last" ]; }; then
+            stdout_file=""
+            stderr_file=""
+            sleep_secs=""
+            [ "$r_out" = "-" ] || stdout_file=$r_out
+            [ "$r_err" = "-" ] || stderr_file=$r_err
+            exit_status=${r_exit:-0}
+            [ "${r_sleep:--}" = "-" ] || sleep_secs=$r_sleep
+            break
+        fi
+    done < "$HALI_FAKE_ROUTES"
+fi
+
+if [ -n "$sleep_secs" ]; then
+    # `sleep` runs in the background and a TERM stops it too: a killed fake must not leave a
+    # sleeping child holding its pipes open.
+    sleep "$sleep_secs" &
+    sleeper=$!
+    trap 'kill "$sleeper" 2>/dev/null; trap - TERM INT; kill -s TERM "$$"' TERM INT
+    wait "$sleeper"
+    trap - TERM INT
 fi
 
 # An insta snapshot starts with a `---` line and a second `---` line closes the front
@@ -28,10 +65,10 @@ strip_front_matter() {
     awk 'NR == 1 && $0 != "---" { c = 2 } c >= 2 { print; next } $0 == "---" { c++ }' "$1"
 }
 
-if [ -n "${HALI_FAKE_STDOUT:-}" ]; then
-    strip_front_matter "$HALI_FAKE_STDOUT"
+if [ -n "$stdout_file" ]; then
+    strip_front_matter "$stdout_file"
 fi
-if [ -n "${HALI_FAKE_STDERR:-}" ]; then
-    strip_front_matter "$HALI_FAKE_STDERR" >&2
+if [ -n "$stderr_file" ]; then
+    strip_front_matter "$stderr_file" >&2
 fi
-exit "${HALI_FAKE_EXIT:-0}"
+exit "$exit_status"

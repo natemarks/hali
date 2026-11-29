@@ -298,6 +298,10 @@ mod goal {
         ok(&env.run(args));
         let out = env.run(["--json", "find"]);
         snapshot_stdout("cli_open__find_open_config_json", &out);
+        // The locked golden of a non-editable Resource's `show` (the Neovim plugin's card, #30).
+        let readme = env.root.join("files/README.md");
+        let out = env.run(["--json", "show", readme.to_str().unwrap()]);
+        snapshot_stdout("cli_open__show_readme_json", &out);
     }
 
     // ---- criterion 6: validation --------------------------------------------------------------
