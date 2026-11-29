@@ -10,9 +10,28 @@ local TRUNCATED = "… preview stops at 256 KiB"
 
 local uv = vim.uv
 
+--- `s` cut at `CAP` bytes, before a UTF-8 character that the cut would split.
+local function cut(s)
+  local at = CAP
+  -- A character is at most 4 bytes: look back at most 3 continuation bytes.
+  for _ = 1, 3 do
+    local b = s:byte(at + 1)
+    if b == nil or bit.band(b, 0xC0) ~= 0x80 then
+      break
+    end
+    at = at - 1
+  end
+  if bit.band(s:byte(at + 1) or 0, 0xC0) == 0x80 then
+    -- Not UTF-8 there: a plain byte cut.
+    at = CAP
+  end
+  return s:sub(1, at)
+end
+
 --- Read at most `CAP` bytes of the regular file at the absolute, literal `path`, without
 --- following a symlink or opening a FIFO or device. `done(content, truncated)` on success, else
---- `done(nil, nil, reason)`; always on the main loop.
+--- `done(nil, nil, reason)`; always on the main loop. `truncated` is true when the file held
+--- more than `CAP` bytes as it was read (one byte past the cap is read to know).
 local function read(path, done)
   local function finish(...)
     local args = { n = select("#", ...), ... }
@@ -22,6 +41,10 @@ local function read(path, done)
   end
   if type(path) ~= "string" or path:sub(1, 1) ~= "/" then
     return finish(nil, nil, "not an absolute path")
+  end
+  -- The system calls would see the path end at the NUL: another file than the record's.
+  if path:find("\0", 1, true) then
+    return finish(nil, nil, "the path holds a NUL character")
   end
   uv.fs_lstat(path, function(lerr, lstat)
     if lerr then
@@ -33,8 +56,9 @@ local function read(path, done)
     if lstat.type ~= "file" then
       return finish(nil, nil, "not a regular file")
     end
-    -- Non-blocking, so a FIFO swapped in after the lstat cannot hang the open.
-    local flags = bit.bor(uv.constants.O_RDONLY, uv.constants.O_NONBLOCK)
+    -- Non-blocking, so a FIFO swapped in after the lstat cannot hang the open; no controlling
+    -- terminal, so a terminal device swapped in cannot become Neovim's.
+    local flags = bit.bor(uv.constants.O_RDONLY, uv.constants.O_NONBLOCK, uv.constants.O_NOCTTY)
     uv.fs_open(path, flags, 0, function(oerr, fd)
       if oerr then
         return finish(nil, nil, "cannot be read: " .. tostring(oerr))
@@ -53,21 +77,27 @@ local function read(path, done)
         if fstat.dev ~= lstat.dev or fstat.ino ~= lstat.ino then
           return fail("cannot be read: the file was replaced while it was opened")
         end
+        -- Up to one byte past the cap, whatever fstat said: the file may have grown since.
+        local limit = CAP + 1
         local chunks, got = {}, 0
         local function step()
-          uv.fs_read(fd, CAP - got, got, function(rerr, data)
+          uv.fs_read(fd, limit - got, got, function(rerr, data)
             if rerr then
               return fail("cannot be read: " .. tostring(rerr))
             end
             if data and #data > 0 then
               table.insert(chunks, data)
               got = got + #data
-              if got < CAP then
+              if got < limit then
                 return step()
               end
             end
             uv.fs_close(fd, function() end)
-            finish(table.concat(chunks), got >= CAP and fstat.size > CAP)
+            local content = table.concat(chunks)
+            if #content > CAP then
+              return finish(cut(content), true)
+            end
+            finish(content, false)
           end)
         end
         step()
