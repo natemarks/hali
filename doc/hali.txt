@@ -1,0 +1,190 @@
+*hali.txt*  Find, browse and inspect the Resources of a hali ontology
+
+                                                                        *hali*
+hali.nvim is the read-only Neovim plugin of hali, a CLI that keeps a
+standards-based RDF ontology (SKOS, OWL 2, SHACL) describing local files.
+From Neovim it finds Resources, browses Concepts, Types and relations, and
+shows the metadata of the current buffer's Resource. It needs Neovim 0.12 or
+later and the `hali` CLI.
+
+CONTENTS
+
+  1. Installation ................................... |hali-install|
+  2. Setup and configuration ........................ |hali-setup|
+  3. Commands ....................................... |:Hali|
+  4. Actions ........................................ |hali-actions|
+  5. Telescope ...................................... |hali-telescope|
+  6. Without Telescope: vim.ui.select ............... |hali-fallback|
+  7. Health ......................................... |hali-health|
+  8. Keymaps ........................................ |hali-keymaps|
+  9. Security ....................................... |hali-security|
+
+==============================================================================
+1. Installation                                               *hali-install*
+
+hali.nvim needs Neovim 0.12 or later; on an older Neovim, |hali-setup| and
+every |:Hali| command give one ERROR and do nothing else. Install the `hali`
+CLI first (see the README), so that `hali` is on $PATH, or name it with the
+`cmd` option of |hali-config|.
+
+With lazy.nvim: >lua
+  { "natemarks/hali", version = "*" }
+<
+The root `lazy.lua` of the plugin is a packspec: it sets `opts = {}`, so
+lazy.nvim calls `require("hali").setup({})`, and it declares telescope.nvim
+as an optional dependency. The plugin is not lazy-loaded, so
+`:checkhealth hali` and the Telescope extension work from the start.
+
+With Neovim 0.12's vim.pack: >lua
+  vim.pack.add({ { src = "https://github.com/natemarks/hali", version = vim.version.range("0.x") } })
+<
+Both lines follow the plugin's `v0.x` release tags.
+
+Optional plugins:
+- telescope.nvim: fuzzy pickers with previews (|hali-telescope|). Without it
+  the pickers use vim.ui.select (|hali-fallback|).
+- nvim-web-devicons: a file icon in each Telescope entry.
+
+==============================================================================
+2. Setup and configuration                          *hali-setup* *hali-config*
+
+>lua
+  require("hali").setup({ cmd = "hali", max_results = 5000 })
+<
+That is the whole configuration; every call starts from the defaults.
+
+  cmd           The hali CLI: a string, or a list whose first item is the
+                binary and the rest arguments put before the subcommand.
+                Default `"hali"`. It is run as an argument list, never
+                through a shell.
+  max_results   How many Resources `hali find` returns, a positive
+                integer. Default `5000`. A longer answer is cut with a
+                WARN that says to raise it.
+
+An unknown option gives a WARN and is ignored; a bad value raises an error.
+
+==============================================================================
+3. Commands                                                          *:Hali*
+
+:Hali find                                                      *:Hali-find*
+    A picker over every Resource, matched on title, tags and path. Each line
+    shows the title, the Types (or `—`), one `#<tag>` per Concept, the
+    home-relative path, and `[missing]` for a Missing Resource or `↗` for
+    one that opens with the system opener. Choosing one runs an action
+    (|hali-actions|).
+
+:Hali concepts                                              *:Hali-concepts*
+    The Concept tree from `hali describe --json`, each Concept under its
+    broader Concepts. Choosing one lists the Resources tagged with it or a
+    narrower Concept (`hali find --tag=<id>`).
+
+:Hali types                                                    *:Hali-types*
+    The Type tree, each Type under its parents. Choosing one lists the
+    Resources of that Type or a subtype (`hali find --type=<id>`).
+
+:Hali related                                                *:Hali-related*
+    The Resources related to the current buffer's Resource, in both
+    directions: `-> <relation>` for an outgoing relation, `<- <relation>`
+    for an incoming one. It needs a buffer that holds a file.
+
+:Hali info                                                      *:Hali-info*
+    The current buffer's Resource as a read-only floating card: title,
+    Types, tags, media type, size, path, relations and catalog record. `q`
+    or <Esc> closes it. It needs no Telescope. For a file that is not
+    cataloged it shows the `hali add <path>` command to catalog it; the
+    plugin never runs `hali add` itself.
+
+With Telescope, `:Telescope hali find|concepts|types|related` open the same
+pickers.
+
+==============================================================================
+4. Actions                                                    *hali-actions*
+
+What a chosen Resource does, in a Telescope picker (keys) or in the
+fallback actions menu (|hali-fallback|):
+
+  <CR>    open                          edit it in the current window
+  <C-v>   open in a vertical split
+  <C-x>   open in a split
+  <C-t>   open in a tab
+  <C-o>   open with the system opener   |vim.ui.open()|
+  <C-y>   yank the path                 the absolute path, into the register
+
+A Resource that does not open in a buffer goes to the system opener. A
+Missing Resource never opens a buffer at its path (`:w` would recreate the
+file): it gives a notice to run `hali relink`; its path can still be yanked.
+A file that could start a program is never handed to the system opener.
+
+==============================================================================
+5. Telescope                                                *hali-telescope*
+
+With telescope.nvim installed, the pickers are Telescope pickers: fuzzy
+matching, and a preview of the file (at most 256 KiB) or a metadata card for
+a Resource that is not previewed. The plugin ships the `hali` Telescope
+extension, which `:Telescope hali` loads on first use.
+
+==============================================================================
+6. Without Telescope: vim.ui.select                          *hali-fallback*
+
+Without telescope.nvim, the pickers of |:Hali-find|, |:Hali-concepts|,
+|:Hali-types| and |:Hali-related| run through vim.ui.select, with no preview,
+so any UI that replaces vim.ui.select (dressing.nvim, fzf-lua, snacks) shows
+them. The menus and their `kind`:
+
+  hali.resource   Resources: `Hali: Resources`, `Hali: Concept <label>`,
+                  `Hali: Type <label>` or `Hali: related to <title>`
+  hali.concept    the Concept tree, `Hali: Concepts`
+  hali.type       the Type tree, `Hali: Types`
+  hali.action     the actions of a chosen Resource, `Hali: <title>`
+
+Choosing a Resource opens the actions menu: open, open in a vertical split,
+open in a split, open in a tab, open with the system opener, yank the path
+(|hali-actions|). Cancelling a menu does nothing. The lines are plain text,
+with no icon, every piece escaped (|hali-security|) and the title cut at 120
+characters. |:Hali-info| is the same with or without Telescope.
+
+==============================================================================
+7. Health                                                      *hali-health*
+
+`:checkhealth hali` reports:
+- Neovim: OK on 0.12 or later, else an ERROR.
+- hali CLI: whether the `cmd` binary is an executable on $PATH, then whether
+  `hali describe --json` succeeds, with its `schema_version` and core
+  version. The plugin reads `schema_version` 1: a newer CLI says "upgrade the
+  plugin", an older one "upgrade the hali CLI". The same check runs on every
+  answer, so a mismatch is an ERROR notification instead of a picker.
+- Optional: telescope.nvim (a WARN when missing: the pickers use
+  vim.ui.select, with no preview) and nvim-web-devicons (an info item when
+  missing).
+
+==============================================================================
+8. Keymaps                                                    *hali-keymaps*
+
+The plugin sets no keymaps of its own: there are no default keymaps. These
+are suggestions, with which-key descs and the `<leader>o` group `[O]ntology`:
+>lua
+  vim.keymap.set("n", "<leader>of", "<cmd>Hali find<cr>", { desc = "[O]ntology [F]ind" })
+  vim.keymap.set("n", "<leader>oc", "<cmd>Hali concepts<cr>", { desc = "[O]ntology [C]oncepts" })
+  vim.keymap.set("n", "<leader>ot", "<cmd>Hali types<cr>", { desc = "[O]ntology [T]ypes" })
+  vim.keymap.set("n", "<leader>or", "<cmd>Hali related<cr>", { desc = "[O]ntology [R]elated" })
+  vim.keymap.set("n", "<leader>oi", "<cmd>Hali info<cr>", { desc = "[O]ntology [I]nfo" })
+<
+With which-key.nvim, name the group: >lua
+  require("which-key").add({ { "<leader>o", group = "[O]ntology" } })
+<
+==============================================================================
+9. Security                                                  *hali-security*
+
+The plugin is read-only. It only ever runs five calls of the CLI, as
+argument lists and never through a shell: `hali describe --json`,
+`hali find --json --limit <max_results>` (alone, or with one `--tag=<id>`
+or `--type=<id>`) and `hali show --json -- <ref>`. It never runs a command
+that changes the ontology: it never runs `hali add`, which |:Hali-info|
+only shows. It never writes into a cataloged file.
+
+Every string from the CLI is escaped before it is shown: control
+characters, line and paragraph separators, bidi controls and invisible
+format characters read `\u{<hex>}`. Only an absolute path is opened, and a
+file that could start a program is never handed to the system opener.
+
+ vim:tw=78:ts=8:ft=help:norl:

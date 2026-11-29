@@ -5,3 +5,4 @@ scratch.txt
 .goal/*.log
 .claude/worktrees/
 *.snap.new
+/doc/tags
