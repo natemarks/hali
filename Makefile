@@ -48,7 +48,9 @@ export PLENARY_REV TELESCOPE_REV LUA_SPECS HALI_PLENARY_DIR HALI_TELESCOPE_DIR
 lua-deps: ## fetch the pinned plenary.nvim and telescope.nvim into .deps/ (skipped when HALI_PLENARY_DIR / HALI_TELESCOPE_DIR are set)
 	@scripts/lua-deps.sh
 
-lua-test: lua-deps ## run the plugin specs headless (needs Neovim 0.12; LUA_SPECS=<dir>, default spec)
+lua-test: ## run the plugin specs headless (needs Neovim 0.12; LUA_SPECS=<dir>, default spec)
+	@command -v nvim > /dev/null || { echo "error: nvim (Neovim 0.12) is required for lua-test" >&2; exit 1; }
+	@scripts/lua-deps.sh
 	@scripts/lua-test.sh
 
 unit: ## run unit and CLI tests that need no outside software (with test-hooks)
