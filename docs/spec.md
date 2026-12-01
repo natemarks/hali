@@ -241,7 +241,7 @@ Sources:
 - txt and md are the tested and documented targets; JSON, TOML, shell scripts, source code and so on also open in Neovim.
 
 ### 5.3 Who opens
-The **Neovim plugin** opens files: `:edit` when `editable`, `vim.ui.open` (a detached `xdg-open`) otherwise. **The CLI never launches editors or GUI apps** (there is no `hali open` in v1).
+The **Neovim plugin** opens files: `:edit` when `editable`, `vim.ui.open` (a detached `xdg-open`) otherwise. **The CLI never launches editors or GUI apps** (there is no `hali open` in v1). Whatever `editable` says, the plugin never hands a launchable media type to the OS opener: `application/x-desktop`, executables (`application/x-executable`, `application/x-pie-executable`, `application/x-sharedlib`, AppImage), shell scripts (`application/x-shellscript`, `application/x-sh`, `text/x-sh`, `text/x-shellscript`), Wine/Windows executables and shortcuts (`.exe`/`.dll`/`.com`/`.msi`/`.lnk`/`.url` types), Flatpak, Snap, deb and rpm packages, and Java launchers (archives and `.jnlp`). The media type is compared without parameters, surrounding whitespace or case. It refuses with a warning; `<CR>` on an editable one still edits it. The plugin acts only on an absolute path (one starting with `/`; anything else is refused with a warning) and hands `vim.ui.open` its `file://` URI, so the opener expands no `$VAR` or `~` in it. A path containing a backslash or a control character is never handed to the opener (some `xdg-open` fallbacks decode the URI and then interpret backslash escapes, which could open a different file); it refuses with a warning, while `:edit` still works (a structured, non-magic command).
 
 ---
 
@@ -628,7 +628,7 @@ hali/
 ├── tests/                   # cargo integration tests: real binary on temp stores
 │   └── snapshots/           # insta golden files
 ├── plugin/hali.lua
-├── lua/hali/                # init, cli, pickers, card, health
+├── lua/hali/                # init, config, cli, entry, open, pickers; card, health planned (#30, #32)
 ├── lua/telescope/_extensions/hali.lua
 ├── lazy.lua
 ├── doc/hali.txt
@@ -661,12 +661,12 @@ Source: [Repo layout for the CLI and nvim plugin](https://github.com/natemarks/m
 ### 13.2 Make targets
 | Target | Does |
 |---|---|
-| `static` | `fmt-check clippy dead-code unit audit shellcheck stylua-check lua-test` |
-| `static-check` | CI variant (check-only), run exactly once per PR and per push to `main` |
+| `static` | `fmt clippy dead-code unit audit shellcheck stylua` (formats; stylua 2.6.0 for the Lua files). Never needs Neovim |
+| `static-check` | CI variant (check-only: `fmt-check clippy dead-code unit audit shellcheck stylua-check`), run exactly once per PR and per push to `main` |
 | `unit` | `cargo test --features test-hooks`: every test that needs no outside software |
 | `unit-update-golden` | `INSTA_UPDATE=always cargo test --features test-hooks` |
 | `test-external` | `cargo test --features test-hooks -- --ignored`: the `#[ignore]`d tests that need outside software (the MIME database); not in `static` |
-| `lua-test` | headless Neovim + plenary-busted against the fake CLI |
+| `lua-test` | headless Neovim 0.12 + plenary-busted against a fake CLI that serves the golden JSON; fetches plenary.nvim and telescope.nvim at pinned revisions into `.deps/` (`lua-deps`). Not in `static`, `static-check` or `unit`: CI runs it in its own job |
 | `lua-install-test` | per-manager install smoke tests (`spec/install/`) |
 | `bench` | latency benchmark (§14.5); not in `static` |
 | `coverage` | `cargo llvm-cov` report; not in `static` |

@@ -212,7 +212,9 @@ mod goal {
         let env = Env::new();
         env.two();
 
-        let v = ok(&env.run(["--json", "find", "--limit", "1"]));
+        let out = env.run(["--json", "find", "--limit", "1"]);
+        snapshot_stdout("cli_find__find_json_truncated", &out);
+        let v = ok(&out);
         assert_eq!(v["schema_version"], 1);
         assert_eq!(v["results"].as_array().unwrap().len(), 1);
         assert_eq!(v["results"][0]["id"], R1);

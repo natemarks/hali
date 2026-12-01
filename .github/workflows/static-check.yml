@@ -6,12 +6,34 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
+  lua-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Neovim
+        uses: rhysd/action-setup-vim@febef33995d6649302e9d88dda81e071b68f16a7  # v1.6.1
+        with:
+          neovim: true
+          version: v0.12.3
+
+      - name: Run plugin specs
+        run: make lua-test
+
   static-check:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec  # stable
@@ -22,6 +44,9 @@ jobs:
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked --version 0.22.2
 
+      - name: Install stylua
+        run: cargo install stylua --locked --version 2.6.0 --features luajit
+
       - name: Run static checks
         run: make static-check
 
@@ -30,6 +55,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install shared-mime-info
         run: sudo apt-get update && sudo apt-get install -y shared-mime-info

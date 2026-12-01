@@ -13,17 +13,17 @@ Read on demand (these are not imported here):
 
 ## Commands
 
-Specified in `docs/spec.md` §13.2. `make help` lists what exists so far; `make lua-test` arrives with its ticket. Pre-commit runs betterleaks (a gitleaks-compatible secret scanner) and `make static` (`pre-commit install` once per clone).
+Specified in `docs/spec.md` §13.2. `make help` lists what exists so far. Pre-commit runs betterleaks (a gitleaks-compatible secret scanner) and `make static` (`pre-commit install` once per clone).
 
 | Command | Use |
 |---|---|
-| `make static` | All checks with auto-format. Run before considering a change done. |
+| `make static` | All checks with auto-format. Run before considering a change done. Needs `stylua` 2.6.0 built with LuaJIT syntax (`cargo install stylua --locked --version 2.6.0 --features luajit`), since `.stylua.toml` says `syntax = "LuaJIT"`. |
 | `make static-check` | What CI runs (check-only). |
 | `make unit` | `cargo test --features test-hooks`: every test that needs no outside software. |
 | `make unit-update-golden` | Accept changed `insta` snapshots, after reviewing them. |
 | `make test-external` | `cargo test --features test-hooks -- --ignored`: the tests that need outside software (the MIME database; bash, git, tar, jq, shellcheck and `cargo-edit` 0.13.14 for the release tests). CI runs it in its own job. |
 | `make bench` | Latency benchmark: `hali find --json` p50/p95 over synthetic 1k and 10k Resource stores, with a release binary (`HALI_BENCH=1`). Never in `static`, `unit`, `test-external` or CI. |
-| `make lua-test` | Plugin tests (headless Neovim + plenary). |
+| `make lua-test` | Plugin tests (headless Neovim + plenary). Needs `nvim` 0.12; fetches plenary.nvim and telescope.nvim at pinned revisions into the gitignored `.deps/` (`HALI_PLENARY_DIR` / `HALI_TELESCOPE_DIR` name local copies instead; `LUA_SPECS=<dir>` picks the specs). Not in `static`; CI runs it in its own job. Dependabot cannot see the pinned revisions: bump `PLENARY_REV` / `TELESCOPE_REV` in the Makefile by hand. |
 | `make install` | Install the release build into `~/.local/bin`, plus the man page and bash/zsh/fish completions. |
 | `make dist` | Release artifacts in `dist/` (tarball and `SHA256SUMS`, spec §13.4). Needs `jq`. `DRY_RUN=1` previews. |
 | `make release-prepare BUMP=patch\|minor\|major` | Release step 1: open the version-bump PR (spec §13.3). Maintainer only; `DRY_RUN=1` previews. |

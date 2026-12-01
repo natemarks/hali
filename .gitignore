@@ -1,5 +1,6 @@
 /target
 /dist
+.deps/
 scratch.txt
 .goal/*.log
 .claude/worktrees/

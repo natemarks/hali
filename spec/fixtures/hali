@@ -1,0 +1,37 @@
+#!/bin/sh
+# Fake `hali` for the Neovim plugin specs. It never reads a store: it prints a golden file.
+#
+#   HALI_FAKE_STDOUT  file to print on stdout (an insta .snap: its front matter is removed)
+#   HALI_FAKE_STDERR  file to print on stderr (same)
+#   HALI_FAKE_EXIT    exit status (default 0)
+#   HALI_FAKE_SLEEP   seconds to sleep before answering (default none)
+#   HALI_FAKE_LOG     file that gets one line per call: the arguments, tab separated
+
+if [ -n "${HALI_FAKE_LOG:-}" ]; then
+    tab=$(printf '\t')
+    line=""
+    sep=""
+    for arg in "$@"; do
+        line="$line$sep$arg"
+        sep="$tab"
+    done
+    printf '%s\n' "$line" >> "$HALI_FAKE_LOG"
+fi
+
+if [ -n "${HALI_FAKE_SLEEP:-}" ]; then
+    sleep "$HALI_FAKE_SLEEP"
+fi
+
+# An insta snapshot starts with a `---` line and a second `---` line closes the front
+# matter; any other file is printed as it is.
+strip_front_matter() {
+    awk 'NR == 1 && $0 != "---" { c = 2 } c >= 2 { print; next } $0 == "---" { c++ }' "$1"
+}
+
+if [ -n "${HALI_FAKE_STDOUT:-}" ]; then
+    strip_front_matter "$HALI_FAKE_STDOUT"
+fi
+if [ -n "${HALI_FAKE_STDERR:-}" ]; then
+    strip_front_matter "$HALI_FAKE_STDERR" >&2
+fi
+exit "${HALI_FAKE_EXIT:-0}"
