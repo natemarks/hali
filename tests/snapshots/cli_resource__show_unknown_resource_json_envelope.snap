@@ -1,0 +1,5 @@
+---
+source: tests/cli_resource.rs
+expression: out.stderr
+---
+{"schema_version":1,"error":{"rule":"UNKNOWN_RESOURCE","message":"no cataloged Resource matches /TMP/files/other.txt","details":{"ref":"/TMP/files/other.txt"},"suggested_fix":"Give the path of a cataloged file or the full UUID of a Resource; UUID prefixes are not accepted.","suggested_command":null}}

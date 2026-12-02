@@ -86,6 +86,11 @@ function M.run(record, how)
     warn("hali: not opening " .. vim.inspect(record.path) .. ": not an absolute path")
     return
   end
+  -- A NUL cannot be in a path: it would end it early, or make setreg throw.
+  if record.path:find("\0", 1, true) then
+    warn("hali: not opening " .. vim.inspect(record.path) .. ": its path holds a NUL byte")
+    return
+  end
   if how == "yank" then
     vim.fn.setreg(vim.v.register, record.path)
     vim.notify("hali: yanked " .. record.path, vim.log.levels.INFO)

@@ -539,7 +539,7 @@ Sources:
 - Paths are shown home-relative.
 
 ### 10.3 Previews and actions
-- **Preview:** file contents for editable Resources (Telescope's file previewer). Everything else, and missing files, gets a **metadata card**: title, types, tags, media type, size, modified, path, relations, catalog record.
+- **Preview:** file contents for editable Resources, through the plugin's own bounded read: the recorded absolute path, used literally, must be a regular file (a symlink is not followed; a FIFO, socket, device or directory is not opened), and it is opened non-blocking and never as a controlling terminal. At most the first 256 KiB are shown, cut on a UTF-8 character boundary, with a `… preview stops at 256 KiB` line when the file holds more. A path holding a NUL is not read. Everything else, and missing files, gets a **metadata card**: title, types, tags, media type, size, modified, path, relations, catalog record. Binary content (a NUL byte), a file that cannot be read and anything that is not a regular file also get the card, under a `Not previewed: <reason>` line. The card is drawn from the find record at once and completed from `hali show`; every string from the CLI is escaped as in §9.3.
 - **Actions:**
 
   | Key | Action |
@@ -549,14 +549,15 @@ Sources:
   | `<C-o>` | force the OS opener |
   | `<C-y>` | yank the absolute path |
 - **Missing Resources** never open a buffer at their path, since `:w` would recreate the file. Selecting one shows a notification suggesting `hali relink`.
-- **`:Hali info`** shows the current buffer's Resource as a read-only floating metadata card. If the file isn't cataloged, it shows a notification with the exact `hali add <path>` command; the plugin never runs it.
+- **The metadata card** lists at most 50 relations, then `… and <n> more`; its title and tags lines are cut at 120 characters with `…`, and a `[missing]` or `[stale]` marker stays within the first 140 columns. While `hali show` runs, relations and catalog record read `loading…`; if it fails, they read `unavailable`, with the error below. `hali show` times out after 15 s.
+- **`:Hali info`** shows the current buffer's Resource as a read-only floating metadata card: a focused float with a rounded border titled with the Resource's title (at most 60 characters), one row per card line (no wrapping). `q` or `<Esc>` closes it, and so does leaving its window. It opens only if the buffer it was asked from is still the current one when `hali show` answers. If the file isn't cataloged, it shows a notification, `Catalog it with (POSIX shell):`, with the exact `hali add <path>` command, the path quoted for a POSIX shell; for a path holding a §9.3 character, a backslash, `!` or one of U+2018 to U+201B (which other shells read inside single quotes) it gives no command and says to quote the path by hand. The plugin never runs it.
 
 ### 10.4 Integration
 - **Data:**
-  - **Calls:** `vim.system` runs `hali find --json --limit <max_results>` asynchronously, and the picker opens on completion. The plugin uses `finders.new_table`, not job finders, which drop stderr and the exit code.
+  - **Calls:** `vim.system` runs `hali find --json --limit <max_results>` asynchronously, and the picker opens on completion. The plugin uses `finders.new_table`, not job finders, which drop stderr and the exit code. The metadata card and `:Hali info` run `hali show --json -- <id or path>` the same way (the Resource id in a picker, the buffer's absolute path for `:Hali info`). No other subcommand is ever run, and never through a shell.
   - **Truncation:** if `truncated` is true, the plugin warns.
   - **Errors:** CLI errors (stderr JSON) become notifications that include `suggested_command`.
-  - **Vocabulary:** `hali describe --json` supplies the Concept, Type and relation kind lists, and `hali show <ref> --json` supplies relations.
+  - **Vocabulary:** `hali describe --json` supplies the Concept, Type and relation kind lists, and `hali show --json -- <ref>` supplies relations.
 - **Commands:** `:Hali find|concepts|types|related|info` and `:Telescope hali find|concepts|types|related`.
 - **Keymaps:** **none by default.** The README suggests:
 
@@ -631,7 +632,7 @@ hali/
 ├── tests/                   # cargo integration tests: real binary on temp stores
 │   └── snapshots/           # insta golden files
 ├── plugin/hali.lua
-├── lua/hali/                # init, config, cli, entry, open, pickers; card, health planned (#30, #32)
+├── lua/hali/                # init, config, cli, entry, open, pickers, card, preview, info, text; health planned (#32)
 ├── lua/telescope/_extensions/hali.lua
 ├── lazy.lua
 ├── doc/hali.txt

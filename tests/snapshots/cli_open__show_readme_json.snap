@@ -1,0 +1,5 @@
+---
+source: tests/cli_open.rs
+expression: out.stdout
+---
+{"schema_version":1,"resource":{"id":"018bcfe5-6804-7099-ac6c-d7363ca585e7","path":"/TMP/files/README.md","title":"README","media_type":"text/markdown","editable":false,"missing":false,"stale":false,"types":[],"tags":[],"byte_size":6,"modified":"2026-10-20T14:02:11Z","relations":[],"catalog_record":{"id":"018bcfe5-6805-7917-98de-357e3da8cb43","issued":"2026-10-24T09:30:00Z","modified":"2026-10-24T09:30:00Z","attributed_to":{"id":"018bcfe5-6803-71bb-94d8-d101b5b9c34d","name":"user"}}}}

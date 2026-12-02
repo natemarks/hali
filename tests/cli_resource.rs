@@ -312,6 +312,14 @@ mod goal {
         });
     }
 
+    fn snapshot_stderr(name: &str, code: i32, out: &Out) {
+        assert_eq!(out.code, Some(code), "{}", out.stderr);
+        assert_eq!(out.stdout, "");
+        insta::with_settings!({prepend_module_to_snapshot => false}, {
+            insta::assert_snapshot!(name, out.stderr);
+        });
+    }
+
     // ---- criterion 1: the Resource record -------------------------------------------------
 
     #[test]
@@ -752,7 +760,12 @@ mod goal {
         let other = env.file("other.txt", b"x");
         for r in [other.to_str().unwrap(), "no/such/file.txt"] {
             let rendered = r.replace(env.root.to_str().unwrap(), "/TMP");
-            let e = error(&env.run(["--json", "show", r]), 1);
+            let out = env.run(["--json", "show", r]);
+            if r == other.to_str().unwrap() {
+                // The locked golden of the envelope (the Neovim plugin's `:Hali info`, #30).
+                snapshot_stderr("cli_resource__show_unknown_resource_json_envelope", 1, &out);
+            }
+            let e = error(&out, 1);
             assert_eq!(e["rule"], "UNKNOWN_RESOURCE", "{r}");
             assert_eq!(e["details"]["ref"], rendered);
         }
@@ -801,6 +814,11 @@ mod goal {
 
         // Changed size and mtime: stale. The record keeps what was cataloged.
         std::fs::write(&path, b"hello, a longer line\n").unwrap();
+        // The locked golden of a Stale Resource (the Neovim plugin's `[stale]` card, #30).
+        snapshot_stdout(
+            "cli_resource__show_json_stale",
+            &env.run(["--json", "show", R1]),
+        );
         let v = shown(&env);
         assert_eq!(v["missing"], false);
         assert_eq!(v["stale"], true);

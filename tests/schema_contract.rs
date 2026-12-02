@@ -26,6 +26,9 @@ mod goal {
         ("cli_schema__schema_list_json", "schema"),
         ("cli_validate__validate_json_conforming", "validate"),
         ("cli_validate__validate_json_violations", "validate"),
+        // The Neovim plugin's goldens (#30): a Stale and a non-editable `show`.
+        ("cli_resource__show_json_stale", "show"),
+        ("cli_open__show_readme_json", "show"),
     ];
 
     /// Snapshots of text that is not `--json` output, so outside the JSON contract: the
