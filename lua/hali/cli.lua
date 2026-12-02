@@ -1,4 +1,5 @@
--- The only module that starts a process, and only ever `hali find --json` or `hali show --json`.
+-- The only module that starts a process, and only ever `hali describe --json`, `hali find --json`
+-- (with at most one `--tag=<Concept id>` or `--type=<Type id>`) or `hali show --json`.
 local config = require("hali.config")
 local text = require("hali.text")
 
@@ -7,11 +8,29 @@ local M = {}
 --- The allow-list: for each subcommand the plugin may run, the argv after the command. A builder
 --- gets the caller's args and returns that argv, or nil and why the args are refused.
 local BUILD = {
-  find = function(args)
+  describe = function(args)
     if #args ~= 1 or vim.tbl_count(args) ~= 1 then
-      return nil, "hali: find takes no arguments here"
+      return nil, "hali: describe takes no arguments here"
     end
-    return { "find", "--json", "--limit", string.format("%d", config.get().max_results) }
+    return { "describe", "--json" }
+  end,
+  find = function(args)
+    local argv = { "find", "--json", "--limit", string.format("%d", config.get().max_results) }
+    if #args == 1 and vim.tbl_count(args) == 1 then
+      return argv
+    end
+    local flag = args.tag ~= nil and "tag" or "type"
+    local id = args[flag]
+    if #args ~= 1 or vim.tbl_count(args) ~= 2 or type(id) ~= "string" or id == "" then
+      return nil, "hali: find takes nothing here, or one Concept or Type id: a non-empty string"
+    end
+    -- A NUL would cut the C argument short, so the CLI would see another id.
+    if id:find("\0", 1, true) then
+      return nil, "hali: a " .. flag .. " id holds a NUL character: " .. text.sanitize(id)
+    end
+    -- One `--tag=<id>` token: an id that starts with `-` is never read as an option.
+    table.insert(argv, "--" .. flag .. "=" .. id)
+    return argv
   end,
   show = function(args)
     local ref = args[2]
@@ -23,13 +42,70 @@ local BUILD = {
   end,
 }
 
---- Whether decoded stdout is a result of the subcommand.
+--- Whether `value` is a list (a table with the keys 1..n only) whose every item passes `item`.
+local function list_of(value, item)
+  if type(value) ~= "table" then
+    return false
+  end
+  local count = 0
+  for _, v in pairs(value) do
+    count = count + 1
+    if not item(v) then
+      return false
+    end
+  end
+  return count == #value
+end
+
+local function is_string(v)
+  return type(v) == "string"
+end
+
+--- A Concept or Type as `describe` lists it: a string id and a list of string parent ids under
+--- `key`. Its other fields are read with care where they are shown.
+local function node_of(key)
+  return function(node)
+    return type(node) == "table" and type(node.id) == "string" and list_of(node[key], is_string)
+  end
+end
+
+--- An item of `show`'s `relations[]`: its other Resource has a string path and title.
+local function relation(item)
+  return type(item) == "table"
+    and type(item.resource) == "table"
+    and type(item.resource.path) == "string"
+    and type(item.resource.title) == "string"
+end
+
+--- A record of `find`'s `results[]`: string id, path and title.
+local function record(item)
+  return type(item) == "table"
+    and type(item.id) == "string"
+    and type(item.path) == "string"
+    and type(item.title) == "string"
+end
+
+--- Whether `v` is a non-negative integer.
+local function count(v)
+  return type(v) == "number" and v >= 0 and v == math.floor(v) and v < math.huge
+end
+
+--- Whether decoded stdout is a result of the subcommand. Unknown keys are ignored; the lists the
+--- pickers walk are checked item by item, so a malformed answer is an error, never a Lua error.
 local VALID = {
+  describe = function(data)
+    return list_of(data.concepts, node_of("broader"))
+      and list_of(data.types, node_of("parents"))
+      and type(data.relation_kinds) == "table"
+  end,
   find = function(data)
-    return type(data.results) == "table"
+    return list_of(data.results, record)
+      and (data.truncated == nil or type(data.truncated) == "boolean")
+      and (data.total == nil or count(data.total))
   end,
   show = function(data)
     return type(data.resource) == "table"
+      and (data.resource.relations == nil or list_of(data.resource.relations, relation))
   end,
 }
 
@@ -46,18 +122,6 @@ local function decode(s)
     return value
   end
   return nil
-end
-
---- At most `cap` bytes of `s`, cut before a UTF-8 continuation byte.
-local function cap_bytes(s, cap)
-  if #s <= cap then
-    return s
-  end
-  local cut = cap
-  while cut > 0 and bit.band(s:byte(cut + 1), 0xC0) == 0x80 do
-    cut = cut - 1
-  end
-  return s:sub(1, cut)
 end
 
 --- Each line of `s` sanitised (spec §9.3), the line breaks kept.
@@ -96,7 +160,7 @@ local function handle(sub, result)
     if envelope and type(envelope.error) == "table" and envelope.error.message then
       return envelope_text(envelope), nil, envelope
     end
-    local stderr = vim.trim(cap_bytes(vim.trim(result.stderr or ""), STDERR_CAP))
+    local stderr = vim.trim(text.cap_bytes(vim.trim(result.stderr or ""), STDERR_CAP))
     local message = "hali: " .. sub .. " failed (exit " .. result.code .. ")"
     if stderr ~= "" then
       message = message .. ": " .. sanitize_lines(stderr)
@@ -110,7 +174,8 @@ local function handle(sub, result)
   return nil, data, nil
 end
 
---- Run a read-only hali subcommand asynchronously: `{ "find" }` or `{ "show", <ref> }`.
+--- Run a read-only hali subcommand asynchronously: `{ "describe" }`, `{ "find" }`,
+--- `{ "find", tag = <Concept id> }`, `{ "find", type = <Type id> }` or `{ "show", <ref> }`.
 --- `on_done(err, data, envelope)` always runs on the main loop: `err` is a message for the user
 --- (or nil), `data` the decoded JSON, `envelope` the decoded error envelope when there was one.
 --- Returns the `vim.system` handle, or nil when nothing was started.
@@ -123,7 +188,11 @@ function M.run(args, on_done)
   local sub = type(args) == "table" and args[1] or nil
   local build = type(sub) == "string" and BUILD[sub] or nil
   if build == nil then
-    refuse("hali: the plugin only runs find and show, not `" .. text.sanitize(tostring(sub)) .. "`")
+    refuse(
+      "hali: the plugin only runs describe, find and show, not `"
+        .. text.sanitize(tostring(sub))
+        .. "`"
+    )
     return nil
   end
   local tail, why = build(args)

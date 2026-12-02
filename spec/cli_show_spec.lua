@@ -144,42 +144,44 @@ describe("cli.run show", function()
       end
     )
 
-    it("refuses every other subcommand, saying the plugin only runs find and show", function()
-      H.serve({ stdout = SHOW })
-      H.setup()
-      local cli = require("hali.cli")
-      for _, sub in ipairs({
-        "add",
-        "new",
-        "scan",
-        "edit",
-        "relate",
-        "forget",
-        "refresh",
-        "relink",
-        "describe",
-        "query",
-        "validate",
-        "--dry-run",
-        "--yes",
-        "SHOW",
-        "show ",
-        "",
-      }) do
-        local got
-        local handle = cli.run({ sub, "x" }, function(err, data)
-          got = { err = err, data = data }
-        end)
-        assert.is_nil(handle, sub)
-        assert.is_true(vim.wait(2000, function()
-          return got ~= nil
-        end, 20))
-        assert.is_nil(got.data)
-        assert.matches("find and show", got.err, 1, true)
+    it(
+      "refuses every other subcommand, saying the plugin only runs describe, find and show",
+      function()
+        H.serve({ stdout = SHOW })
+        H.setup()
+        local cli = require("hali.cli")
+        for _, sub in ipairs({
+          "add",
+          "new",
+          "scan",
+          "edit",
+          "relate",
+          "forget",
+          "refresh",
+          "relink",
+          "query",
+          "validate",
+          "--dry-run",
+          "--yes",
+          "SHOW",
+          "show ",
+          "",
+        }) do
+          local got
+          local handle = cli.run({ sub, "x" }, function(err, data)
+            got = { err = err, data = data }
+          end)
+          assert.is_nil(handle, sub)
+          assert.is_true(vim.wait(2000, function()
+            return got ~= nil
+          end, 20))
+          assert.is_nil(got.data)
+          assert.matches("find and show", got.err, 1, true)
+        end
+        H.settle(200)
+        assert.same({}, H.argv_lines())
       end
-      H.settle(200)
-      assert.same({}, H.argv_lines())
-    end)
+    )
   end)
 
   describe("failures (1c)", function()

@@ -107,6 +107,29 @@ function M.truncate(s, n)
   return s
 end
 
+--- `s` sanitised and cut at `n` characters (`M.truncate`), fast however long `s` is: the raw
+--- string is cut first, a character past `n` so the cut still shows, and only that head is
+--- sanitised. Escaping never shortens a character, so this equals cutting the whole sanitised
+--- string. Anything that is not a string is `—`.
+function M.sanitize_cut(s, n)
+  if type(s) ~= "string" then
+    return M.sanitize(s)
+  end
+  return M.truncate(M.sanitize(M.truncate(s, n + 1)), n)
+end
+
+--- At most `cap` bytes of `s`, cut before a UTF-8 continuation byte.
+function M.cap_bytes(s, cap)
+  if #s <= cap then
+    return s
+  end
+  local cut = cap
+  while cut > 0 and bit.band(s:byte(cut + 1), 0xC0) == 0x80 do
+    cut = cut - 1
+  end
+  return s:sub(1, cut)
+end
+
 --- Whether `s` can be copied into any shell command: no backslash, and none of `!` (history
 --- expansion in csh) or U+2018 to U+201B (single quotes in PowerShell).
 function M.shell_safe(s)

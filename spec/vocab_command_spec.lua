@@ -1,0 +1,123 @@
+-- #31 goal map 6a-6b: `:Hali concepts|types|related` in the command, its completion and usage
+-- text, and `:Telescope hali concepts|types|related`.
+local H = require("spec.helpers")
+
+local TAGS = "cli_find__find_tag_json"
+local TAGS_DESCRIBE = "cli_find__describe_tags_json"
+local TYPES_DESCRIBE = "cli_type__describe_types_json"
+local RELATIONS = "cli_relation__show_relations_json"
+local ERROR = vim.log.levels.ERROR
+
+local DESCRIBE_LINE = "describe\t--json"
+
+describe(":Hali commands (6a)", function()
+  -- First: nothing may have required the plugin yet.
+  it("is still defined by the plugin file without requiring any hali module", function()
+    assert.is_equal(2, vim.fn.exists(":Hali"))
+    assert.is_nil(package.loaded["hali"])
+    assert.is_nil(package.loaded["hali.vocab"])
+    assert.is_nil(package.loaded["hali.related"])
+    assert.is_nil(package.loaded["hali.tree"])
+  end)
+
+  describe("once loaded", function()
+    before_each(function()
+      H.reset()
+      H.setup()
+    end)
+    after_each(function()
+      H.cleanup()
+    end)
+
+    it("completes all five subcommands", function()
+      local names = vim.fn.getcompletion("Hali ", "cmdline")
+      table.sort(names)
+      assert.same({ "concepts", "find", "info", "related", "types" }, names)
+    end)
+
+    it("completes by prefix", function()
+      assert.same({ "concepts" }, vim.fn.getcompletion("Hali c", "cmdline"))
+      assert.same({ "related" }, vim.fn.getcompletion("Hali r", "cmdline"))
+      assert.same({ "types" }, vim.fn.getcompletion("Hali t", "cmdline"))
+      assert.same({ "find" }, vim.fn.getcompletion("Hali f", "cmdline"))
+      assert.same({ "info" }, vim.fn.getcompletion("Hali i", "cmdline"))
+    end)
+
+    it("names every subcommand in its usage text, and runs nothing", function()
+      assert.is_true(pcall(vim.cmd, "Hali frobnicate"))
+      assert.matches(":Hali find|concepts|types|related|info", H.wait_note(ERROR, 3000), 1, true)
+      H.settle(100)
+      assert.same({}, H.argv_lines())
+    end)
+
+    it("takes no argument after a vocabulary subcommand", function()
+      H.route({ sub = "describe", stdout = TAGS_DESCRIBE })
+      pcall(vim.cmd, "Hali concepts extra")
+      H.settle(200)
+      assert.same({}, H.argv_lines())
+      assert.is_false(H.picker_open())
+    end)
+
+    it("exports concepts, types and related from the module", function()
+      local hali = require("hali")
+      assert.equal("function", type(hali.concepts))
+      assert.equal("function", type(hali.types))
+      assert.equal("function", type(hali.related))
+      assert.equal("function", type(hali.find))
+      assert.equal("function", type(hali.info))
+    end)
+  end)
+end)
+
+describe(":Telescope hali (6b)", function()
+  before_each(function()
+    H.reset()
+    H.setup()
+    assert.is_true(pcall(require("telescope").load_extension, "hali"))
+  end)
+  after_each(function()
+    H.cleanup()
+  end)
+
+  it("concepts spawns the same argv as :Hali concepts and opens the same picker", function()
+    H.route({ sub = "describe", stdout = TAGS_DESCRIBE })
+    vim.cmd("Hali concepts")
+    local expected = H.displays(H.wait_for_picker(9))
+    local expected_argv = H.argv_lines()
+    H.cleanup()
+    H.reset()
+    H.setup()
+    H.route({ sub = "describe", stdout = TAGS_DESCRIBE })
+    vim.cmd("Telescope hali concepts")
+    assert.same(expected, H.displays(H.wait_for_picker(9)))
+    assert.same({ DESCRIBE_LINE }, expected_argv)
+    assert.same(expected_argv, H.argv_lines())
+  end)
+
+  it("types spawns the same argv as :Hali types", function()
+    H.route({ sub = "describe", stdout = TYPES_DESCRIBE })
+    vim.cmd("Telescope hali types")
+    local picker = H.wait_for_picker(10)
+    assert.equal("Document", H.displays(picker)[1])
+    assert.same({ DESCRIBE_LINE }, H.argv_lines())
+  end)
+
+  it("related spawns the same argv as :Hali related", function()
+    local path = H.edit(H.tmpdir() .. "/r1.txt")
+    H.route({ sub = "show", ref = path, stdout = RELATIONS })
+    vim.cmd("Telescope hali related")
+    local picker = H.wait_for_picker(4)
+    assert.equal("Hali: related to r1", picker.prompt_title)
+    assert.same({ H.show_line(path) }, H.argv_lines())
+  end)
+
+  it("still opens find for the bare extension and for find", function()
+    H.serve({ stdout = TAGS })
+    vim.cmd("Telescope hali")
+    assert.same({ "dog doc", "dog plant doc", "mammal doc" }, H.picker_titles(H.wait_for_picker(3)))
+    H.cleanup()
+    vim.cmd("Telescope hali find")
+    H.wait_for_picker(3)
+    assert.same({ H.FIND_LINE, H.FIND_LINE }, H.argv_lines())
+  end)
+end)

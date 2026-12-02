@@ -13,7 +13,7 @@ describe("the read-only guarantee", function()
     H.cleanup()
   end)
 
-  it("cli.run refuses every subcommand but find and show, and spawns nothing", function()
+  it("cli.run refuses every subcommand but find, show and describe, and spawns nothing", function()
     H.setup()
     local cli = require("hali.cli")
     local refused = {}

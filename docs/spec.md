@@ -524,8 +524,13 @@ Sources:
 |---|---|
 | `find` | All Resources, fuzzy-matched on title, tags and path. |
 | `concepts` | A Concept tree (indented under broader Concepts) → that Concept's Resources, including narrower Concepts. |
-| `types` | A Type → its Resources, including subtypes. |
+| `types` | A Type tree (indented under parent Types) → that Type's Resources, including subtypes. |
 | `related` | Resources related to the **current buffer's** Resource, in both directions, with relation names. |
+
+- **The Concept and Type trees** come from `hali describe --json`. A root has no broader Concept (or parent Type) in the list. A Concept appears under each broader Concept, with its whole subtree, indented two spaces per level, the indent stopping at 20 levels (40 spaces; a deeper row still reads its place by order); a Type likewise under each parent. Siblings and roots keep describe's order. A cycle ends the walk: a node already on the current path is not descended into, and nodes no root reaches (a rootless cycle) are walked afterwards as roots, in describe's order. The tree is cut at 10,000 rows, or after ten times that many child visits (a child already on the path costs a visit but no row), with a warning. A row reads the label, plus `  #<id>` for a Concept or `  (<id>)` for a Type when the id differs; both are escaped as in §9.3 and each is cut at 120 characters with `…`. The fuzzy match covers the label, the id and a Concept's alt labels. There is no previewer and no counts. `<CR>` (and `<C-v>`, `<C-x>`, `<C-t>`) closes the tree and opens the Resources picker titled `Hali: Concept <label>` or `Hali: Type <label>`, with the `find` picker's entries, preview and actions. The title is at most 60 characters in all: the escaped label is cut with `…` so it fits. If the user has moved to another window, buffer or tab page by the time `find` answers, no picker opens and the focus stays where it is; its notifications are still given.
+- **Tree messages:** a describe with no Concepts gives `hali: no Concepts yet` (INFO), one with no Types `hali: no Types yet`, and neither opens a picker. A tree over 10,000 rows warns `hali: the Concept tree is cut at 10000 rows` (or `hali: the Type tree is cut at 10000 rows`) and shows the first 10,000. A chosen node with no Resources gives `hali: no Resources tagged <label> or a narrower Concept` or `hali: no Resources of Type <label> or a subtype` (INFO), the label escaped and cut at 120 characters. A describe or show whose lists are not the documented shape is an error notification and opens nothing.
+- **Related** has one entry per relation of the buffer's Resource, in `hali show`'s order, so a Resource can appear twice. An entry starts with `->` (outgoing) or `<-` (incoming) and the relation id, then the usual Resource line: `-> dcterms:isPartOf  r2  …` or `<- annotates  r3  …`. The fuzzy match covers the relation id too. It follows `:Hali info`'s rules for the buffer (§10.3): `:Hali related` needs a buffer that holds a file, and warns otherwise.
+- **Not yet escaped:** the Resource line of a picker entry (title, tags, path) is not yet escaped as in §9.3; the tree rows, picker titles, a related entry's relation id and the metadata card are. This is a known follow-up.
 
 ### 10.2 Entries
 ```
@@ -554,7 +559,7 @@ Sources:
 
 ### 10.4 Integration
 - **Data:**
-  - **Calls:** `vim.system` runs `hali find --json --limit <max_results>` asynchronously, and the picker opens on completion. The plugin uses `finders.new_table`, not job finders, which drop stderr and the exit code. The metadata card and `:Hali info` run `hali show --json -- <id or path>` the same way (the Resource id in a picker, the buffer's absolute path for `:Hali info`). No other subcommand is ever run, and never through a shell.
+  - **Calls:** `vim.system` runs `hali find --json --limit <max_results>` asynchronously, and the picker opens on completion. The plugin uses `finders.new_table`, not job finders, which drop stderr and the exit code. The metadata card, `:Hali info` and `:Hali related` run `hali show --json -- <id or path>` the same way (the Resource id in a picker, the buffer's absolute path for `:Hali info` and `:Hali related`). The Concept and Type trees run `hali describe --json`, and a chosen node runs `hali find --json --limit <max_results> --tag=<Concept id>` or `hali find --json --limit <max_results> --type=<Type id>`, the id joined to its flag as one argument so it is never read as a flag; an id holding a NUL is refused. These five are the only calls: no other subcommand or flag is ever run, and never through a shell.
   - **Truncation:** if `truncated` is true, the plugin warns.
   - **Errors:** CLI errors (stderr JSON) become notifications that include `suggested_command`.
   - **Vocabulary:** `hali describe --json` supplies the Concept, Type and relation kind lists, and `hali show --json -- <ref>` supplies relations.
@@ -573,7 +578,7 @@ Sources:
   These were checked against the author's config (`natemarks/kickstart.nvim`), where `<leader>o` is free.
 - **Config:** `require("hali").setup({ cmd = "hali", max_results = 5000 })`. That is the whole config.
 - **Health:** `:checkhealth hali` checks the binary is on `$PATH`, that `schema_version` is supported, and that `hali describe` succeeds. A `schema_version` mismatch at runtime says which side to upgrade.
-- **Without Telescope:** the same pickers run through `vim.ui.select` (no preview), and `:Hali info` still works.
+- **Without Telescope:** the same pickers run through `vim.ui.select` (no preview), and `:Hali info` still works. Until that fallback is built, `:Hali find`, `:Hali concepts`, `:Hali types` and `:Hali related` give the ERROR `hali: the pickers need telescope.nvim`; the last three check it first and run nothing.
 - **Installation:** supports both **lazy.nvim** (`{ "natemarks/hali", version = "*" }`, with a root `lazy.lua` packspec declaring the optional Telescope dependency and `opts = {}`) and Neovim 0.12's **`vim.pack`** (`vim.pack.add({ { src = "https://github.com/natemarks/hali", version = vim.version.range("0.x") } })`).
 
 ---
@@ -632,7 +637,7 @@ hali/
 ├── tests/                   # cargo integration tests: real binary on temp stores
 │   └── snapshots/           # insta golden files
 ├── plugin/hali.lua
-├── lua/hali/                # init, config, cli, entry, open, pickers, card, preview, info, text; health planned (#32)
+├── lua/hali/                # init, config, cli, entry, open, pickers, card, preview, info, text, tree, vocab, related; health planned (#32)
 ├── lua/telescope/_extensions/hali.lua
 ├── lazy.lua
 ├── doc/hali.txt

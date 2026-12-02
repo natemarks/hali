@@ -98,4 +98,29 @@ function M.make(record)
   }
 end
 
+--- A Telescope entry for one item of `show`'s `relations[]`: the line starts `-> <relation id>  `
+--- (out) or `<- <relation id>  ` (in), then the Resource's line. The value is the nested record.
+function M.related(rel)
+  local text = require("hali.text")
+  local record = rel.resource
+  local relation = text.truncate(text.sanitize(rel.relation), 120)
+  local prefix = (rel.direction == "out" and "-> " or "<- ") .. relation .. "  "
+  local item = M.make(record)
+  return {
+    value = record,
+    ordinal = relation .. " " .. item.ordinal,
+    display = function(_)
+      local line, highlights = M.parts(record)
+      local shifted = {}
+      for _, highlight in ipairs(highlights) do
+        table.insert(shifted, {
+          { highlight[1][1] + #prefix, highlight[1][2] + #prefix },
+          highlight[2],
+        })
+      end
+      return prefix .. line, shifted
+    end,
+  }
+end
+
 return M

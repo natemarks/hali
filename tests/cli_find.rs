@@ -797,6 +797,11 @@ mod goal {
         // The same through the label, in another case.
         let again = env.run(["--json", "find", "--tag", "  MAMMAL "]);
         assert_eq!(again.stdout, out.stdout);
+        // The Concept hierarchy the Neovim plugin's tree is built from (#31).
+        snapshot_stdout(
+            "cli_find__describe_tags_json",
+            &env.run(["--json", "describe"]),
+        );
     }
 
     #[test]
