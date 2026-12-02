@@ -138,13 +138,13 @@ describe("find shapes (A4)", function()
 
   local record = '{"id":"i","path":"p","title":"t"}'
   local bad = {
-    '{"truncated":true,"total":null,"results":[]}',
-    '{"results":["x",5]}',
-    '{"results":[{"id":1,"path":"p","title":"t"}]}',
-    '{"results":[{"id":"i","path":"p"}]}',
-    '{"results":[],"truncated":"yes"}',
-    '{"results":[],"total":-1}',
-    '{"results":[],"total":1.5}',
+    '{"schema_version":1,"truncated":true,"total":null,"results":[]}',
+    '{"schema_version":1,"results":["x",5]}',
+    '{"schema_version":1,"results":[{"id":1,"path":"p","title":"t"}]}',
+    '{"schema_version":1,"results":[{"id":"i","path":"p"}]}',
+    '{"schema_version":1,"results":[],"truncated":"yes"}',
+    '{"schema_version":1,"results":[],"total":-1}',
+    '{"schema_version":1,"results":[],"total":1.5}',
   }
   for _, text in ipairs(bad) do
     it("rejects " .. text, function()
@@ -155,7 +155,8 @@ describe("find shapes (A4)", function()
   end
 
   it("accepts a well-formed answer", function()
-    local got = find('{"results":[' .. record .. '],"total":1,"truncated":false}\n')
+    local got =
+      find('{"schema_version":1,"results":[' .. record .. '],"total":1,"truncated":false}\n')
     assert.is_nil(got.err)
   end)
 
@@ -173,7 +174,10 @@ describe("find shapes (A4)", function()
   end)
 
   it("gives an ERROR and no picker through :Hali find", function()
-    H.route({ sub = "find", stdout_text = '{"truncated":true,"total":null,"results":[]}\n' })
+    H.route({
+      sub = "find",
+      stdout_text = '{"schema_version":1,"truncated":true,"total":null,"results":[]}\n',
+    })
     vim.cmd("Hali find")
     assert.matches("not a find result", H.wait_note(ERROR, 3000), 1, true)
     assert.is_false(H.picker_open())

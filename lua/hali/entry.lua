@@ -81,6 +81,36 @@ function M.parts(record)
   return text, highlights
 end
 
+--- The plain line of a Resource for the `vim.ui.select` fallback: the pieces of `M.parts` with
+--- no devicon, each escaped (spec §9.3), the title cut at 120 characters.
+function M.plain(record)
+  local text = require("hali.text")
+  local pieces = { text.sanitize_cut(record.title, 120) }
+  local types = {}
+  for _, t in ipairs(type(record.types) == "table" and record.types or {}) do
+    table.insert(types, text.sanitize(t))
+  end
+  table.insert(pieces, #types > 0 and table.concat(types, ", ") or "—")
+  for _, tag in ipairs(type(record.tags) == "table" and record.tags or {}) do
+    table.insert(pieces, "#" .. text.sanitize(type(tag) == "table" and tag.id or nil))
+  end
+  table.insert(pieces, text.sanitize(M.home_relative(record.path)))
+  if record.missing then
+    table.insert(pieces, "[missing]")
+  elseif not record.editable then
+    table.insert(pieces, "↗")
+  end
+  return table.concat(pieces, "  ")
+end
+
+--- The plain line of one item of `show`'s `relations[]`: `-> <relation id>  ` (out) or
+--- `<- <relation id>  ` (in), then the plain line of the other Resource.
+function M.plain_related(rel)
+  local text = require("hali.text")
+  local relation = text.sanitize_cut(rel.relation, 120)
+  return (rel.direction == "out" and "-> " or "<- ") .. relation .. "  " .. M.plain(rel.resource)
+end
+
 --- A Telescope entry. The value is the record, unchanged.
 function M.make(record)
   local ordinal = { record.title }

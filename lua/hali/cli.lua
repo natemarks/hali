@@ -5,6 +5,9 @@ local text = require("hali.text")
 
 local M = {}
 
+--- The one `schema_version` of the JSON output this plugin reads (spec §8).
+M.SCHEMA_VERSION = 1
+
 --- The allow-list: for each subcommand the plugin may run, the argv after the command. A builder
 --- gets the caller's args and returns that argv, or nil and why the args are refused.
 local BUILD = {
@@ -150,7 +153,8 @@ local function envelope_text(envelope)
   return table.concat(lines, "\n")
 end
 
---- (err, data, envelope) for a finished process of subcommand `sub`.
+--- (err, data, envelope) for a finished process of subcommand `sub`; a fourth value,
+--- `{ schema_version = <n> }`, only when an exit-0 answer speaks another schema_version.
 local function handle(sub, result)
   if result.code == 124 and result.signal ~= 0 then
     return "hali: " .. sub .. " timed out after " .. (M.timeout_ms / 1000) .. " s", nil, nil
@@ -167,9 +171,34 @@ local function handle(sub, result)
     end
     return message, nil, nil
   end
+  local not_result = "hali: " .. sub .. " printed output that is not a " .. sub .. " result"
   local data = decode(result.stdout or "")
-  if data == nil or not VALID[sub](data) then
-    return "hali: " .. sub .. " printed output that is not a " .. sub .. " result", nil, nil
+  if data == nil then
+    return not_result, nil, nil
+  end
+  -- The version comes before the shape: a newer or older CLI may print another shape.
+  local version = data.schema_version
+  if
+    type(version) ~= "number"
+    or version ~= math.floor(version)
+    or version < 0
+    or version >= 2 ^ 31
+  then
+    return not_result, nil, nil
+  end
+  if version ~= M.SCHEMA_VERSION then
+    return string.format(
+      "hali: the hali CLI speaks schema_version %d and this plugin reads %d: %s",
+      version,
+      M.SCHEMA_VERSION,
+      version > M.SCHEMA_VERSION and "upgrade the plugin" or "upgrade the hali CLI"
+    ),
+      nil,
+      nil,
+      { schema_version = version }
+  end
+  if not VALID[sub](data) then
+    return not_result, nil, nil
   end
   return nil, data, nil
 end
@@ -178,6 +207,8 @@ end
 --- `{ "find", tag = <Concept id> }`, `{ "find", type = <Type id> }` or `{ "show", <ref> }`.
 --- `on_done(err, data, envelope)` always runs on the main loop: `err` is a message for the user
 --- (or nil), `data` the decoded JSON, `envelope` the decoded error envelope when there was one.
+--- When an exit-0 answer speaks another schema_version, a fourth argument says so:
+--- `{ schema_version = <n> }`.
 --- Returns the `vim.system` handle, or nil when nothing was started.
 function M.run(args, on_done)
   local function refuse(message)

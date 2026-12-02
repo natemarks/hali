@@ -67,9 +67,6 @@ end
 
 local function open(kind)
   local k = KINDS[kind]
-  if not require("hali.pickers").have_telescope() then
-    return
-  end
   cli.run({ "describe" }, function(err, data)
     if err then
       vim.notify(err, vim.log.levels.ERROR)

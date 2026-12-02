@@ -2,8 +2,29 @@
 -- their metadata. Read-only: it only ever runs `hali describe`, `hali find` and `hali show`.
 local M = {}
 
+--- Whether this Neovim is 0.12 or later; an ERROR, once per call, when it is not.
+local function supported()
+  if vim.fn.has("nvim-0.12") == 1 then
+    return true
+  end
+  local v = vim.version()
+  vim.notify(
+    string.format(
+      "hali: hali.nvim needs Neovim 0.12 or later; this is %d.%d.%d",
+      v.major,
+      v.minor,
+      v.patch
+    ),
+    vim.log.levels.ERROR
+  )
+  return false
+end
+
 --- `opts`: `cmd` (string or list, default "hali") and `max_results` (default 5000).
 function M.setup(opts)
+  if not supported() then
+    return
+  end
   require("hali.config").setup(opts)
 end
 
@@ -73,6 +94,9 @@ M.subcommands = {
 
 --- The `:Hali <subcommand>` entry point.
 function M.command(fargs)
+  if not supported() then
+    return
+  end
   local run = M.subcommands[fargs[1] or ""]
   if run == nil then
     vim.notify("hali: usage: :Hali find|concepts|types|related|info", vim.log.levels.ERROR)
