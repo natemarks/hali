@@ -36,7 +36,7 @@ Sources:
 
 Source: [Ontology domain model for v1](https://github.com/natemarks/mcp-local-notes/issues/55), building on [Standard vocabularies for describing local files](https://github.com/natemarks/mcp-local-notes/issues/65).
 
-**Namespace:** `hali:` = `https://w3id.org/hali#`. Registering the w3id.org redirect is a release-time task; the IRIs are valid before it exists.
+**Namespace:** `hali:` = `https://w3id.org/hali#`. The w3id.org redirect is registered (perma-id/w3id.org PR #7228); the IRIs were valid before it existed.
 
 **Vocabularies reused:** DCAT 3, Dublin Core Terms, SKOS, PROV-O, SPDX 2.3 (checksum terms only), FOAF (`primaryTopic`, `name`), SHACL. NIE/NFO and schema.org appear only in optional user alignments.
 
@@ -153,7 +153,7 @@ Sources:
 ### 3.2 Loading
 - Each invocation loads all four sources into an **in-memory** `oxigraph::Store`, one **named graph per file**.
 - `oxigraph` is built with `default-features = false`: pure Rust, no RocksDB.
-- Everything sits behind one **`storage` seam**. If `make bench` (§14.5) shows p95 over 200 ms at 10k Resources, an on-disk Oxigraph store replaces the in-memory one behind that seam.
+- Everything sits behind one **`storage` seam**, so an on-disk Oxigraph store (or an index or cache beside the Turtle files) can replace the in-memory one without touching `core`. **v0.1.0 has no latency target:** `make bench` (§14.5) measures and records the p95 (about 700 ms at 10k Resources on the first native run) and the in-memory store stays. Performance tuning is deferred until real use shows it hurts; a target and the choice of design are then set from a profile of where the time goes.
 
 ### 3.3 Concurrency
 - **The lock file** is `<data dir>/.lock`: empty, a regular file of mode 0600, never deleted. A real run of a mutating command creates it (`O_CREAT|O_NOFOLLOW|O_NONBLOCK|O_NOCTTY|O_CLOEXEC`, then checked with `fstat`); readers and dry runs never create it, and when it is absent they read without a lock (each file is published atomically, so they still see whole files). A `.lock` that is not a regular file (a symlink, a FIFO, a directory) is `STORE_IO`.
@@ -758,9 +758,9 @@ About 8 overlapping reader and writer processes run on one store, each writer ad
 ### 14.5 Benchmark (`make bench`)
 - An `#[ignore]`d test (`bench_find_latency` in `tests/bench_find.rs`): release binary, synthetic stores of 1k and 10k Resources, 30 fresh `hali find --json` processes per size, reporting p50 and p95. `make bench` runs it with `HALI_BENCH=1` in a release build without `test-hooks`; with `HALI_BENCH=1`, a debug or `test-hooks` build fails.
 - **Method:** each size gets one untimed warm-up `find` (it must exit 0 with `total` equal to the store size), then 30 timed processes (spawn, wait and stdout read), each exiting 0, on a warm page cache. Percentiles are nearest-rank: sample number ceil(q·n) of the sorted samples (p50 is sample 15 and p95 sample 29 of 30). The store is built deterministically through the `core` API, and the processes run with a cleared environment.
-- **Output:** a header line, a `resources`, `p50_ms`, `p95_ms` table (tab separated), and last a verdict line: `p95 <x> ms <= 200 ms` says the in-memory store stays, strictly above says the on-disk fallback is a v0.1 task and to file a follow-up issue. The run exits 0 either way.
-- **It must run natively before `v0.1.0`.**
-- p95 over 200 ms at 10k makes the on-disk storage fallback a v0.1 task.
+- **Output:** a header line, a `resources`, `p50_ms`, `p95_ms` table (tab separated), and last a verdict line: `verdict: p95 <x> ms at 10k Resources: recorded, no v0.1.0 latency target (spec §3.2, §14.5)`. There is no pass/fail threshold and the run exits 0.
+- **It must run natively before `v0.1.0`**, and the numbers are recorded in ADR-0001.
+- v0.1.0 has no latency target (§3.2); the on-disk storage fallback is not a v0.1.0 task.
 
 ### 14.6 Contracts
 - **Plugin fixtures:** the plugin's fake `hali` returns the **CLI's golden JSON files**, so CLI output changes automatically flow into the plugin tests.

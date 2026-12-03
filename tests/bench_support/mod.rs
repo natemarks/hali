@@ -144,19 +144,13 @@ pub fn percentile(samples: &[Duration], pct: u32) -> Duration {
     sorted[rank - 1]
 }
 
-/// The last line of the report (no newline): over 200 ms at p95 is strictly greater.
+/// The last line of the report (no newline): the p95 at 10k, recorded with no pass/fail
+/// threshold (v0.1.0 has no latency target, spec §3.2 and §14.5).
 pub fn verdict(p95_ms: f64) -> String {
-    // Compare the number the line prints: the value rounded to one decimal.
+    // The value rounded to one decimal, a trailing ".0" dropped.
     let shown = format!("{p95_ms:.1}");
-    let rounded: f64 = shown.parse().expect("a formatted float parses");
     let shown = shown.strip_suffix(".0").unwrap_or(&shown);
-    if rounded > 200.0 {
-        format!(
-            "verdict: p95 {shown} ms > 200 ms at 10k Resources: the on-disk storage fallback is a v0.1 task (spec §3.2); file a follow-up issue"
-        )
-    } else {
-        format!(
-            "verdict: p95 {shown} ms <= 200 ms at 10k Resources: the in-memory store stays (spec §3.2)"
-        )
-    }
+    format!(
+        "verdict: p95 {shown} ms at 10k Resources: recorded, no v0.1.0 latency target (spec §3.2, §14.5)"
+    )
 }

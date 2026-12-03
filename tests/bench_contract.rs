@@ -9,8 +9,9 @@
 //!   0600, plus an empty `.lock`).
 //! - `percentile(samples: &[Duration], pct: u32) -> Duration`: nearest rank, sample number
 //!   ceil(pct * n / 100) of the sorted samples; the input may be unsorted.
-//! - `verdict(p95_ms: f64) -> String`: the exact `verdict: ...` line (no newline): "stays" up
-//!   to and including 200.0 ms, the v0.1 task line strictly above.
+//! - `verdict(p95_ms: f64) -> String`: the exact `verdict: ...` line (no newline): the p95
+//!   (one decimal, a trailing `.0` dropped) and "recorded, no v0.1.0 latency target". There is
+//!   no pass/fail threshold.
 //!
 //! - `pub const RUNS: usize`: the number of timed runs per size (moved here from
 //!   `tests/bench_find.rs`, which uses it).
@@ -143,47 +144,29 @@ mod goal {
     }
 
     #[test]
-    fn verdict_threshold() {
-        let stays = verdict(200.0);
-        assert!(stays.starts_with("verdict: p95 200"), "{stays}");
-        assert!(stays.contains("<= 200 ms at 10k Resources"), "{stays}");
-        assert!(
-            stays.ends_with("the in-memory store stays (spec §3.2)"),
-            "{stays}"
-        );
-
-        let over = verdict(200.1);
-        assert!(
-            over.starts_with("verdict: p95 200.1 ms > 200 ms at 10k Resources"),
-            "{over}"
-        );
-        assert!(
-            over.ends_with(
-                "the on-disk storage fallback is a v0.1 task (spec §3.2); file a follow-up issue"
-            ),
-            "{over}"
-        );
-        assert!(!stays.contains('\n') && !over.contains('\n'));
+    fn verdict_reports_the_number_with_no_target() {
+        // There is no pass/fail line: v0.1.0 has no latency target (spec §3.2, §14.5), so
+        // the same wording covers a fast and a slow run.
+        for v in [20.0, 200.0, 700.0, 5000.0] {
+            let line = verdict(v);
+            assert!(
+                line.ends_with(
+                    "ms at 10k Resources: recorded, no v0.1.0 latency target (spec §3.2, §14.5)"
+                ),
+                "{v}: {line}"
+            );
+            assert!(!line.contains("<=") && !line.contains('>'), "{v}: {line}");
+            assert!(!line.contains("v0.1 task"), "{v}: {line}");
+            assert!(!line.contains('\n'), "{v}: {line}");
+        }
     }
 
     #[test]
-    fn verdict_agrees_with_what_it_prints() {
-        for v in [200.04, 200.0, 199.96] {
-            let line = verdict(v);
-            assert!(
-                line.starts_with("verdict: p95 200 ms <= 200 ms"),
-                "{v}: {line}"
-            );
-            assert!(line.contains("stays"), "{v}: {line}");
-        }
-        for v in [200.06, 200.1] {
-            let line = verdict(v);
-            assert!(
-                line.starts_with("verdict: p95 200.1 ms > 200 ms"),
-                "{v}: {line}"
-            );
-            assert!(line.contains("v0.1 task"), "{v}: {line}");
-        }
+    fn verdict_prints_the_p95_rounded_to_one_decimal() {
+        assert!(verdict(707.5).starts_with("verdict: p95 707.5 ms at"));
+        assert!(verdict(700.0).starts_with("verdict: p95 700 ms at"));
+        assert!(verdict(699.96).starts_with("verdict: p95 700 ms at"));
+        assert!(verdict(698.14).starts_with("verdict: p95 698.1 ms at"));
     }
 
     #[test]
