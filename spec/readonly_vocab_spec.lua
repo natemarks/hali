@@ -91,6 +91,9 @@ describe("the read-only guarantee with the vocabulary pickers", function()
       for _, record in ipairs(records) do
         H.select(picker, record.id)
         H.wait_preview(picker, record.title)
+        -- The pending card already shows the title, and the next selection kills the `show`
+        -- before it starts: on a slow runner the fake never logged it. Wait for the call.
+        H.wait_shown(record.id)
       end
       H.select(picker, records[#records].id)
       H.press(key)
