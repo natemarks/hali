@@ -235,9 +235,12 @@ mod goal {
     fn snapshot_stdout(name: &str, out: &Out) {
         assert_eq!(out.code, Some(0), "{}", out.stderr);
         assert_eq!(out.stderr, "");
+        // A `describe` golden holds the binary version, which changes with every release.
+        let version = format!("\"binary\":\"{}\"", env!("CARGO_PKG_VERSION"));
+        let stdout = out.stdout.replace(&version, "\"binary\":\"<VERSION>\"");
         // The locked snapshots are named without the `goal__` module segment.
         insta::with_settings!({prepend_module_to_snapshot => false}, {
-            insta::assert_snapshot!(name, out.stdout);
+            insta::assert_snapshot!(name, stdout);
         });
     }
 
