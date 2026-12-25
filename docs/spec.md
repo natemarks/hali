@@ -650,7 +650,7 @@ hali/
 ├── scripts/install.sh       # shipped in release tarballs
 ├── scripts/{lua-deps,lua-test,lua-install-test}.sh   # plugin dev targets (§13.2)
 ├── scripts/{dist,release-prepare,release-publish}.sh, release-lib.sh   # release targets (§13.3)
-├── docs/{spec.md, agent-usage.md, adr/}
+├── docs/{spec.md, agent-usage.md, adr/, how-to/}
 ├── AGENTS.md  CLAUDE.md  GLOSSARY.md  README.md  LICENSE-MIT  LICENSE-APACHE
 ├── Makefile  .pre-commit-config.yaml
 └── .github/{workflows/static-check.yml, dependabot.yml}
