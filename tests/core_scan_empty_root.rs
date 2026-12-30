@@ -5,7 +5,6 @@
 //! `options.root`) whose entries hold no `Walked::File` and that have a cataloged Resource under
 //! them. The order is not fixed.
 
-#[cfg(feature = "goal")]
 mod goal {
     use hali::core::resource::{self, FileFacts};
     use hali::core::scan::{self, RootScan, ScanOptions};

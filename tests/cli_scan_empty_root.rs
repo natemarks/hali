@@ -4,7 +4,6 @@
 //! Isolation as in tests/cli_scan_roots.rs: everything lives under the system temp dir, the
 //! environment is cleared, and no ancestor of the temp dir may hold ignore rules.
 
-#[cfg(feature = "goal")]
 mod goal {
     use assert_cmd::Command;
     use serde_json::{Value, json};
