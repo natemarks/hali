@@ -2358,7 +2358,6 @@ fn scan_remembered(cli: &Cli, ctx: &Context, config: &core::config::Config) -> R
         .into_iter()
         .map(str::to_string)
         .collect();
-    roots.retain(|r| !empty.contains(&r.options.root));
     let mut unavailable_roots: Vec<String> = unavailable.iter().map(|u| u.root.clone()).collect();
     unavailable.extend(empty.iter().map(|real| Unavailable {
         root: remembered_as[real].to_string(),
@@ -2367,7 +2366,11 @@ fn scan_remembered(cli: &Cli, ctx: &Context, config: &core::config::Config) -> R
     unavailable.sort_by(|a, b| a.root.cmp(&b.root));
     // Resources are recorded at real paths.
     unavailable_roots.extend(empty);
-    let scanned_roots: Vec<String> = roots.iter().map(|r| r.options.root.clone()).collect();
+    let scanned_roots: Vec<String> = roots
+        .iter()
+        .map(|r| r.options.root.clone())
+        .filter(|root| !unavailable_roots.contains(root))
+        .collect();
     let user = core::config::user_name(config, env);
     let result = core::scan::scan_roots(
         ctx,
