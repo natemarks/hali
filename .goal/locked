@@ -1,0 +1,2 @@
+tests/cli_scan_empty_root.rs
+tests/core_scan_empty_root.rs
