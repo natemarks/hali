@@ -21,6 +21,7 @@ In Neovim: `:Hali find` (a picker whose preview shows a text file's contents, or
 - [Specification](docs/spec.md)
 - [Agent usage guide](docs/agent-usage.md) (also `hali help agents`)
 - [How to back up and restore your data](docs/how-to/backup-and-restore.md)
+- [Bootstrap script](scripts/bootstrap.sh): seeds your store with the four Divio document Types and a first Concept
 - [Glossary](GLOSSARY.md)
 - [Architecture decisions](docs/adr/)
 - [Contributor and agent guide](AGENTS.md)
