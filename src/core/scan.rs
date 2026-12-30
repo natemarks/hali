@@ -189,8 +189,26 @@ pub struct RootScan<I = Vec<Walked>> {
     pub entries: I,
 }
 
+/// The roots, by `options.root`, whose walk found no regular file while a Resource is cataloged
+/// under them, such as an unmounted mount point (spec §7, §9.1 **Bare scan:**). Skipped
+/// entries are not files.
+pub fn empty_roots<'a>(store: &Store, roots: &'a [RootScan]) -> Vec<&'a str> {
+    let cataloged: Vec<String> =
+        resource::subjects(store, rdf::TYPE.as_str(), resource::iri(RESOURCE).as_ref())
+            .iter()
+            .map(|r| resource::recorded_path(store, r))
+            .collect();
+    roots
+        .iter()
+        .filter(|r| !r.entries.iter().any(|e| matches!(e, Walked::File { .. })))
+        .map(|r| r.options.root.as_str())
+        .filter(|root| cataloged.iter().any(|path| under_root(root, path)))
+        .collect()
+}
+
 /// Scans several roots as one run (spec §7, §9.1 **Scan:**). Each root's walk is filtered with
-/// that root's own options; `unavailable` are the real paths of roots that could not be walked.
+/// that root's own options; `unavailable` are the real paths of roots that could not be walked or are empty
+/// (`empty_roots`).
 ///
 /// A new file (one whose path no Resource records) is a candidate unless it is over its root's
 /// `max_size` (skipped `too_large`, never opened), its name or content rules it out by its
