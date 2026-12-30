@@ -77,7 +77,7 @@ pub fn build_store(root: &Path, n: usize) -> PathBuf {
         ("notes", None),
     ] {
         let parents: Vec<String> = broader.iter().map(|b| b.to_string()).collect();
-        concept::add(&ctx, &mut store, label, &parents).expect("adding a Concept");
+        concept::add(&ctx, &mut store, label, &parents, &[]).expect("adding a Concept");
     }
 
     let mtime = UNIX_EPOCH + Duration::from_secs(MTIME);

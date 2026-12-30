@@ -1,0 +1,5 @@
+---
+source: tests/cli_concept_add_alt.rs
+expression: out.stdout
+---
+{"schema_version":1,"concept":{"id":"machine-learning","label":"machine learning","alt_labels":["ML","statistical learning"],"broader":[]}}

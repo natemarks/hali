@@ -24,7 +24,8 @@ pub const CONCEPT: &str = "Examples:
 
 pub const CONCEPT_ADD: &str = "Examples:
   hali --dry-run concept add \"linked data\" --broader computing
-  hali --dry-run --json concept add databases";
+  hali --dry-run --json concept add databases
+  hali --dry-run concept add databases --alt DBMS";
 
 pub const CONCEPT_SHOW: &str = "Examples:
   hali concept show ml --json

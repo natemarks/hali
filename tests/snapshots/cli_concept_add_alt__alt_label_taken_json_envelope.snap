@@ -1,0 +1,5 @@
+---
+source: tests/cli_concept_add_alt.rs
+expression: out.stderr
+---
+{"schema_version":1,"error":{"rule":"LABEL_TAKEN","message":"label \"LD\"@en is already used by Concept linked-data","details":{"label":"LD","language":"en","concept":"linked-data"},"suggested_fix":"Use the existing Concept, or choose a different label.","suggested_command":"hali concept list"}}
