@@ -247,6 +247,60 @@ mod goal {
         assert!(env.resources().contains("a/one.txt"));
     }
 
+    /// Row 2: A root whose walk yields only a skip (its `.haliignore` is a directory, so nothing
+    /// is walked) is unavailable, and the skip is still reported (spec §7). Its Resources are
+    /// not listed as missing.
+    #[test]
+    fn unavailable_empty_root_keeps_its_skips() {
+        let env = Env::new();
+        env.put("a/one.txt", b"one\n");
+        env.put("a/sub/two.txt", b"two two\n");
+        env.scan_root("a", &[]);
+        env.remove("a/one.txt");
+        env.remove("a/sub/two.txt");
+        std::fs::create_dir(env.dir("a/.haliignore")).unwrap();
+
+        let v = env.json(&["--json", "scan", "--prune", "--yes"]);
+        assert_eq!(
+            v["unavailable"],
+            json!([{"root": env.s("a"), "reason": REASON}]),
+            "{v}"
+        );
+        assert_eq!(v["roots"], json!([]));
+        assert_eq!(v["pruned"], json!([]));
+        assert_eq!(v["missing"], json!([]));
+        assert_eq!(
+            v["skipped"],
+            json!([{"path": env.s("a/.haliignore"), "reason": "bad_ignore_file"}]),
+            "{v}"
+        );
+        assert_eq!(v["counts"]["skipped"], 1, "{v}");
+        let ttl = env.resources();
+        assert!(ttl.contains("a/one.txt") && ttl.contains("a/sub/two.txt"));
+    }
+
+    /// Row 1: An emptied root nested in a root that is scanned keeps its Resources: the outer
+    /// root does not prune them. (Green already: a guard.)
+    #[test]
+    fn emptied_nested_root_is_not_pruned_by_outer_root() {
+        let env = Env::new();
+        env.put("o/keep.txt", b"keep me here\n");
+        env.put("o/in/x.txt", b"x\n");
+        env.scan_root("o", &[]);
+        env.scan_root("o/in", &[]);
+        env.remove("o/in/x.txt");
+
+        let v = env.json(&["--json", "scan", "--prune", "--yes"]);
+        assert_eq!(
+            v["unavailable"],
+            json!([{"root": env.s("o/in"), "reason": REASON}]),
+            "{v}"
+        );
+        assert_eq!(v["roots"], json!([env.s("o")]));
+        assert_eq!(v["pruned"], json!([]), "{v}");
+        assert!(env.resources().contains("o/in/x.txt"));
+    }
+
     /// Row 3: An empty root with nothing cataloged under it is scanned as usual. (Green before
     /// #163: a guard.)
     #[test]
