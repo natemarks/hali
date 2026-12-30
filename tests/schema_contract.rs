@@ -23,6 +23,9 @@ mod goal {
             "cli_dry_run__concept_add_dry_run_json_suffix_order",
             "concept add",
         ),
+        // `concept add --alt` (#74).
+        ("cli_concept_add_alt__concept_add_alt_json", "concept add"),
+        ("cli_dry_run__concept_add_dry_run_json_alt", "concept add"),
         ("cli_schema__schema_list_json", "schema"),
         ("cli_validate__validate_json_conforming", "validate"),
         ("cli_validate__validate_json_violations", "validate"),
