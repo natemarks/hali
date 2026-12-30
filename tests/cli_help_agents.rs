@@ -156,8 +156,11 @@ mod goal {
         for round in 0..3 {
             let mut cmd = world.command(BIN);
             cmd.args(["help", "agents"]);
-            let mut child = cmd.spawn().expect("spawn hali");
-            drop(child.stdout.take());
+            // closed before hali starts: closing after the spawn races its write
+            let (reader, writer) = std::io::pipe().expect("pipe");
+            drop(reader);
+            cmd.stdout(writer).stderr(Stdio::piped());
+            let child = cmd.spawn().expect("spawn hali");
             let out = child.wait_with_output().expect("wait for hali");
             assert_eq!(out.status.code(), Some(1), "round {round}: exit code");
             assert!(
