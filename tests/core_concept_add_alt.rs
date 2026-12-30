@@ -4,7 +4,6 @@
 //!   `concept::add(&Context, &mut Store, label: &str, broader: &[String], alt: &[String])
 //!        -> Result<Mutation<Concept>, Error>`
 
-#[cfg(feature = "goal")]
 mod goal {
     use hali::core::{Context, Error, FixedClock, SeededIdGen, concept};
     use hali::storage::{File, Store};
