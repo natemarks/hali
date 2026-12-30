@@ -6,3 +6,6 @@ scratch.txt
 .claude/worktrees/
 *.snap.new
 /doc/tags
+
+# Personal hali bootstrap script, never committed
+/scripts/bootstrap.sh
