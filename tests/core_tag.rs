@@ -6,7 +6,7 @@
 //!       the id (slug) of the Concept a reference names: first by exact slug, then by any
 //!       prefLabel or altLabel in the configured language, whitespace-normalised and
 //!       case-insensitive; otherwise `UNKNOWN_CONCEPT`.
-//!   `concept::add(&Context, &mut Store, label: &str, broader: &[String])
+//!   `concept::add(&Context, &mut Store, label: &str, broader: &[String], alt: &[String])
 //!        -> Result<Mutation<Concept>, Error>`
 //!       `broader` are Concept references, resolved as above; `Concept::broader` lists the
 //!       sorted ids; an unknown reference is `UNKNOWN_CONCEPT` and the store is unchanged.
@@ -511,6 +511,7 @@ mod goal {
             &mut store,
             "deep learning",
             &strings(&["ml", "Linked Data", "machine learning"]),
+            &[],
         )
         .unwrap();
         assert_eq!(added.value.id, "deep-learning");
@@ -558,6 +559,7 @@ mod goal {
             &mut store,
             "deep learning",
             &strings(&["nope-one", "ml", "nope-two"]),
+            &[],
         )
         .unwrap_err();
         let d = unknown(&err);

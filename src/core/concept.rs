@@ -83,30 +83,27 @@ fn suggest(ctx: &Context, store: &Store, all: &BTreeSet<NamedNode>, key: &str) -
 }
 
 /// Adds a Concept with `label` as its prefLabel, minting its IRI from the label's slug, and a
-/// `skos:broader` link to each Concept that `broader` references. Writes the `hali:topics`
-/// scheme too, the first time. Refused, with the store unchanged, on an unknown reference or
-/// if the store would not conform to the SHACL shapes.
+/// `skos:broader` link to each Concept that `broader` references and a `skos:altLabel` for each
+/// of `alt`, except one that folds equal to `label` or to an earlier one. Writes the
+/// `hali:topics` scheme too, the first time. Refused, with the store unchanged, on an invalid
+/// label, an unknown reference, a taken label or if the store would not conform to the SHACL
+/// shapes, checked in the order of spec §9.1.
 pub fn add(
     ctx: &Context,
     store: &mut Store,
     label: &str,
     broader: &[String],
+    alt: &[String],
 ) -> Result<Mutation<Concept>, Error> {
     let label = normalise_label(label)?;
+    let alt: Vec<String> = alt
+        .iter()
+        .map(|l| normalise_label(l))
+        .collect::<Result<_, _>>()?;
     let parents: BTreeSet<NamedNode> = broader
         .iter()
         .map(|r| resolve_iri(ctx, store, r))
         .collect::<Result<_, _>>()?;
-    let key = fold(&label);
-    for concept in concepts(store) {
-        let taken = all_labels(store, concept.as_ref(), ctx.language())
-            .iter()
-            .any(|l| fold(l) == key);
-        if taken {
-            return Err(Error::label_taken(&label, ctx.language(), &id_of(&concept)));
-        }
-    }
-
     let base = slug(&label);
     let id = (1..)
         .map(|n| match n {
@@ -120,6 +117,18 @@ pub fn add(
         .expect("some suffix is free");
 
     let concept = iri(&id);
+    // The new IRI is unused, so every Concept found holding a label is another one.
+    let mut held = HashSet::new();
+    let mut alt_labels = BTreeSet::new();
+    for (i, l) in std::iter::once(&label).chain(&alt).enumerate() {
+        let key = fold(l);
+        if let Some(holder) = label_holder(ctx, store, &concept, &key) {
+            return Err(Error::label_taken(l, ctx.language(), &id_of(&holder)));
+        }
+        if held.insert(key) && i > 0 {
+            alt_labels.insert(l.clone());
+        }
+    }
     let topics = NamedNode::new_unchecked(TOPICS);
     let literal = Literal::new_language_tagged_literal(&label, ctx.language())
         .map_err(|_| Error::usage("the configured language is not a valid language tag"))?;
@@ -133,10 +142,13 @@ pub fn add(
     for parent in &parents {
         triples.push((&concept, named(skos::BROADER), Term::from(parent.clone())));
     }
-    let quads: Vec<Quad> = triples
+    let mut quads: Vec<Quad> = triples
         .into_iter()
         .map(|(s, p, o)| Quad::new(s.clone(), p, o, graph.clone()))
         .collect();
+    for l in &alt_labels {
+        quads.push(label_quad(ctx, &concept, skos::ALT_LABEL, l)?);
+    }
     validate::guard(store, &quads, &[])?;
     let changes = insert_all(store, &quads);
 
@@ -145,7 +157,7 @@ pub fn add(
         value: Concept {
             id,
             label,
-            alt_labels: Vec::new(),
+            alt_labels: alt_labels.into_iter().collect(),
             broader: broader.into_iter().collect(),
         },
         changes,

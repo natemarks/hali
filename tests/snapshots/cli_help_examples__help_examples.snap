@@ -29,6 +29,7 @@ Examples:
 Examples:
   hali --dry-run concept add "linked data" --broader computing
   hali --dry-run --json concept add databases
+  hali --dry-run concept add databases --alt DBMS
 
 == hali concept show ==
 Examples:

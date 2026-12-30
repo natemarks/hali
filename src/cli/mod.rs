@@ -377,6 +377,9 @@ enum ConceptCommand {
         /// A broader Concept (a slug or a label; repeatable)
         #[arg(long, value_name = "CONCEPT")]
         broader: Vec<String>,
+        /// An alternative label (repeatable)
+        #[arg(long, value_name = "LABEL", value_parser = parse_label)]
+        alt: Vec<String>,
     },
     /// Show a Concept with its narrower Concepts and the number of Resources tagged with it
     #[command(before_help = examples::CONCEPT_SHOW)]
@@ -1223,8 +1226,12 @@ fn execute(cli: &Cli, clock: Box<dyn Clock>, ids: Box<dyn IdGen>) -> Result<(), 
                 print_shown(&shown);
             }
         }
-        Command::Concept(ConceptCommand::Add { label, broader }) => {
-            let added = concept::add(&ctx, &mut store, label, broader)?;
+        Command::Concept(ConceptCommand::Add {
+            label,
+            broader,
+            alt,
+        }) => {
+            let added = concept::add(&ctx, &mut store, label, broader, alt)?;
             let concept = &added.value;
             let output = AddOutput {
                 schema_version: SCHEMA_VERSION,
