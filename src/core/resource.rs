@@ -594,7 +594,7 @@ pub(crate) fn with_content(store: &Store, byte_size: u64, sha256: &str) -> Vec<N
 }
 
 /// The byte size a Resource records; 0 when it records none.
-fn recorded_size(store: &Store, resource: &NamedNode) -> u64 {
+pub(crate) fn recorded_size(store: &Store, resource: &NamedNode) -> u64 {
     first_literal(store, resource, dcat::BYTE_SIZE)
         .and_then(|s| s.parse().ok())
         .unwrap_or(0)

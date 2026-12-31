@@ -41,9 +41,10 @@
 //! What `scan` does, in order:
 //!   1. Walk entries. A `Skipped` entry goes to `skipped` with its reason's name. A `File`
 //!      whose path is a cataloged Resource is not new. A new `File` over `max_size`
-//!      (`byte_size > max_size`) is `too_large` and never inspected; else if `glob_type(name)`
-//!      is `Some` and matches no `media_types` pattern (when there are any) it is dropped
-//!      silently and never inspected; else it is inspected: `Missing` drops it silently,
+//!      (`byte_size > max_size`) is `too_large`; else if `glob_type(name)` is `Some` and
+//!      matches no `media_types` pattern (when there are any) it is dropped silently. Neither
+//!      is inspected unless a Missing Resource has its byte size (it then protects that
+//!      Resource, see core_scan_filtered.rs); else it is inspected: `Missing` drops it silently,
 //!      `NotRegular` / `Unreadable` skip it; else if its facts' media type matches no pattern
 //!      it is dropped silently, otherwise it is registered.
 //!   2. Every cataloged Resource under the root (its recorded path is the root, or starts with
@@ -1607,6 +1608,8 @@ mod goal {
                 stat_in(&[("/r/present.txt", 11), ("/o/q.txt", 12)]),
                 |p| match p {
                     "/r/e-new" => Ok(facts(p, 0, &sha(0), "text/plain")),
+                    "/r/huge.bin" => Ok(facts(p, 1000, &sha(1000), "text/plain")),
+                    "/r/pic.png" => Ok(facts(p, 8, &sha(8), "image/png")),
                     "/r/noext9" => Ok(facts(p, 9, &sha(9), "application/octet-stream")),
                     "/r/locked.txt" => Err(Unhashable::Unreadable),
                     "/r/copy.txt" => Ok(facts(p, 11, &sha(11), "text/plain")),
@@ -1617,7 +1620,22 @@ mod goal {
             );
             let m = result.unwrap();
             let v = &m.value;
-            assert!(v.relinked.is_empty() && v.ambiguous.is_empty() && v.pruned.is_empty());
+            assert!(v.relinked.is_empty() && v.pruned.is_empty());
+            // A filtered file with a Missing Resource's content only protects it.
+            let mut kept: Vec<(&str, Vec<String>)> = v
+                .ambiguous
+                .iter()
+                .map(|a| (a.resource.path.as_str(), a.candidates.clone()))
+                .collect();
+            kept.sort();
+            assert_eq!(
+                kept,
+                vec![
+                    ("/r/blob-old", strings(&["/r/noext9"])),
+                    ("/r/huge-old.bin", strings(&["/r/huge.bin"])),
+                    ("/r/pic-old.png", strings(&["/r/pic.png"])),
+                ]
+            );
             // The empty file and both copies of present content are registered as usual.
             assert_eq!(
                 paths(&v.added),
@@ -1640,16 +1658,18 @@ mod goal {
                     "/r/pic-old.png"
                 ]
             );
-            assert_eq!(tally(&v.counts), [3, 0, 0, 0, 1, 5, 0, 2]);
-            // Too large and ruled out by name: never opened.
+            assert_eq!(tally(&v.counts), [3, 0, 0, 3, 1, 5, 0, 2]);
+            // Too large and ruled out by name: opened only to compare with a Missing Resource.
             assert_eq!(
                 sorted(inspects),
                 strings(&[
                     "/r/copy.txt",
                     "/r/copyq.txt",
                     "/r/e-new",
+                    "/r/huge.bin",
                     "/r/locked.txt",
-                    "/r/noext9"
+                    "/r/noext9",
+                    "/r/pic.png"
                 ])
             );
         }
@@ -2217,6 +2237,41 @@ mod goal {
             assert_eq!(tally(&v.counts), [0, 0, 0, 1, 0, 1, 1, 0]);
             let ttl = resources_ttl(&store);
             assert!(ttl.contains("file:///r/a.txt") && !ttl.contains("file:///r/c.txt"));
+        }
+
+        /// Two copies that pass the filters and one that they rule out: one `ambiguous` entry,
+        /// whose candidates are the passing copies only, and nothing is pruned.
+        #[test]
+        fn filtered_copy_is_not_a_candidate_beside_passing_copies() {
+            let mut store = empty_store();
+            let records = catalog(&mut store, &[("/r/a.txt", 5, 5)]);
+            let a = records[0].id.clone();
+            let before = resources_ttl(&store);
+            let (result, _) = run(
+                &mut store,
+                &opts("/r", 1 << 30, &["text/plain"]),
+                Prune::On,
+                vec![
+                    file("/r/m1.txt", 5),
+                    file("/r/m2.txt", 5),
+                    file("/r/m3.pdf", 5),
+                ],
+                |_| None,
+                |p| Ok(facts(p, 5, &sha(5), "text/plain")),
+                glob_by_extension,
+            );
+            let m = result.unwrap();
+            assert!(m.changes.is_empty());
+            assert_eq!(resources_ttl(&store), before);
+            let v = &m.value;
+            assert_eq!(v.ambiguous.len(), 1);
+            assert_eq!(v.ambiguous[0].resource.id, a);
+            assert_eq!(
+                v.ambiguous[0].candidates,
+                strings(&["/r/m1.txt", "/r/m2.txt"])
+            );
+            assert!(v.pruned.is_empty() && v.added.is_empty() && v.relinked.is_empty());
+            assert_eq!(tally(&v.counts), [0, 0, 0, 1, 0, 1, 0, 0]);
         }
 
         /// Row 27: `truncated` covers `ambiguous`: 101 ambiguous Resources outside the root, so
