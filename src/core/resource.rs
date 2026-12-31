@@ -855,8 +855,8 @@ pub fn edit(
 /// triple of its non-IANA format if no other Resource uses that format. The user Person and
 /// the Concepts stay. The value is the record as it was. Needs no clock and no id, and never
 /// looks at the file. Unless `force`, refused with `FORGET_BLOCKED_BY_RELATIONS` while another
-/// Resource relates to it, in any graph. Refused, with the store unchanged, if the store would
-/// not conform.
+/// Resource relates to it, in any graph. Refused, with the store unchanged, if it would add a
+/// SHACL violation; those the store already has do not block it.
 pub fn forget(
     ctx: &Context,
     store: &mut Store,
@@ -878,7 +878,7 @@ pub fn forget(
     }
     let removed = forget_quads(store, &resource, &HashSet::from([resource.clone()]));
 
-    validate::guard(store, &[], &removed)?;
+    validate::guard_repair(store, &[], &removed)?;
     let changes = apply(store, &[], &removed);
     Ok(Mutation {
         value: was,

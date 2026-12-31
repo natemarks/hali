@@ -57,6 +57,23 @@ pub(crate) fn guard(store: &Store, extra: &[Quad], removed: &[Quad]) -> Result<(
     }
 }
 
+/// As `guard`, for the mutations that repair a store (`unrelate` and `forget`): the store may
+/// still not conform afterwards, as long as the change adds no result it did not have before. A
+/// result is identified by all of its members. The refusal lists only the added results.
+pub(crate) fn guard_repair(store: &Store, extra: &[Quad], removed: &[Quad]) -> Result<(), Error> {
+    let mut added = check(store, extra, removed)?;
+    if added.is_empty() {
+        return Ok(());
+    }
+    let before = check(store, &[], &[])?;
+    added.retain(|v| !before.contains(v));
+    if added.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::shacl_violation_added(&added))
+    }
+}
+
 /// Every result for the store plus `extra` minus `removed`, sorted by (focus node, shape, path,
 /// constraint, value, message), a missing member sorting as "".
 fn check(store: &Store, extra: &[Quad], removed: &[Quad]) -> Result<Vec<Violation>, Error> {

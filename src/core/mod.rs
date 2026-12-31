@@ -356,15 +356,36 @@ impl Error {
         total: usize,
         mutation: bool,
     ) -> Error {
-        let count = match total {
-            1 => "1 SHACL violation".to_string(),
-            n => format!("{n} SHACL violations"),
-        };
+        let count = Error::violation_count(total);
         let message = if mutation {
             format!("the change would leave {count} in the store; nothing was written")
         } else {
             format!("the store has {count}")
         };
+        Error::shacl_error(violations, total, message, mutation)
+    }
+
+    /// A repair (`unrelate`, `forget`) would add `violations`, sorted, to those the store has;
+    /// the first few are listed.
+    pub(crate) fn shacl_violation_added(violations: &[validate::Violation]) -> Error {
+        let count = Error::violation_count(violations.len());
+        let message = format!("the change would add {count} to the store; nothing was written");
+        Error::shacl_error(violations, violations.len(), message, true)
+    }
+
+    fn violation_count(total: usize) -> String {
+        match total {
+            1 => "1 SHACL violation".to_string(),
+            n => format!("{n} SHACL violations"),
+        }
+    }
+
+    fn shacl_error(
+        violations: &[validate::Violation],
+        total: usize,
+        message: String,
+        mutation: bool,
+    ) -> Error {
         let listed: Vec<&validate::Violation> =
             violations.iter().take(Error::MAX_VIOLATIONS).collect();
         let truncated = listed.len() < total;
