@@ -206,8 +206,9 @@ remembers `~/notes` as a Scan root, with the flags given, in `roots.json` in hal
 - `hali scan` (bare, no root) re-scans every remembered root with its own settings, as one
   run. Preview it with `hali --dry-run scan`. A root that cannot be scanned, or holds no file
   but has cataloged Resources (such as an unmounted drive), is listed as `unavailable` and its
-  Resources are not pruned. If the directory really was emptied, use `hali scan <root> --prune`
-  or `hali scan --forget-root <root>`.
+  Resources are not pruned or relinked. One whose content a new file elsewhere has is
+  `ambiguous`; if the file really moved, `hali relink <ref> <path>` settles it. If the
+  directory really was emptied, use `hali scan <root> --prune` or `hali scan --forget-root <root>`.
 - `hali scan --forget-root ~/notes` stops remembering a root; its Resources stay cataloged.
 
 `--prune` forgets the Missing Resources under the scanned roots (files are never deleted), with

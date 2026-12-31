@@ -221,7 +221,9 @@ pub fn empty_roots<'a>(store: &Store, roots: &'a [RootScan]) -> Vec<&'a str> {
 /// filters never apply to them. A non-empty candidate with the size and SHA-256 of exactly one
 /// Missing Resource (store-wide; one outside the roots is `stat`ed only then), and no other
 /// Missing Resource having its content, relinks that Resource as `relink` does; when the match
-/// is not one-to-one, the Resources are ambiguous and their candidates are not registered.
+/// is not one-to-one, the Resources are ambiguous and their candidates are not registered. A
+/// Resource under an unavailable root is never relinked: it is ambiguous with the candidate it
+/// would have taken.
 /// With `prune`, the Missing Resources under the roots that are not ambiguous, and not under an
 /// unavailable root, are forgotten as `forget` forgets them, unless another Resource relates to
 /// one (`Prune::On`). The other candidates are registered, ids minted in byte order of their
@@ -431,6 +433,13 @@ pub fn scan_roots<I: IntoIterator<Item = Walked>>(
     let mut relinked: Vec<(String, NamedNode, String)> = Vec::new();
     let mut ambiguous: Vec<(NamedNode, Vec<String>)> = Vec::new();
     for ((from, r, _, _), outcome) in pool.into_iter().zip(relink::match_moves(&keys, &found)) {
+        // A Resource of an unavailable root is never relinked: its file may still be there.
+        let outcome = match outcome {
+            Outcome::Relinked(j) if unavailable.iter().any(|root| under_root(root, &from)) => {
+                Outcome::Ambiguous(vec![j])
+            }
+            other => other,
+        };
         match outcome {
             Outcome::Relinked(j) => {
                 let facts = &new[candidates[j]];
