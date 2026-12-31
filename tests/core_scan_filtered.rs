@@ -1,7 +1,6 @@
 //! Goal tests for #159 in `core`: a new file that the scan filters keep from being registered
 //! still keeps a Missing Resource with its content from being pruned (spec §7, §9.1 **Scan:**).
 
-#[cfg(feature = "goal")]
 mod goal {
     use hali::core::resource::{self, FileFacts, parse_media_pattern};
     use hali::core::scan::{self, Prune, RootScan, ScanOptions, Scanned, Skipped, Unhashable};
