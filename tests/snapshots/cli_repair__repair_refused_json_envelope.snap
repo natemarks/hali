@@ -1,0 +1,5 @@
+---
+source: tests/cli_repair.rs
+expression: out.stderr
+---
+{"schema_version":1,"error":{"rule":"SHACL_VIOLATION","message":"the change would add 1 SHACL violation to the store; nothing was written","details":{"violations":[{"focus_node":"<urn:uuid:0192f0c4-0000-7000-8000-000000000705>","shape":"https://w3id.org/hali#RelationTargetShape","path":null,"constraint":"http://www.w3.org/ns/shacl#SPARQLConstraintComponent","severity":"Violation","value":"<urn:uuid:0192f0c4-0000-7000-8000-000000000703>","message":"A relation must point at a hali:Resource"}],"total":1,"truncated":false},"suggested_fix":"Fix the data or the extensions.ttl shapes the violations point at, then retry.","suggested_command":"hali validate"}}
