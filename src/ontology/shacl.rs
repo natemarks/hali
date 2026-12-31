@@ -20,7 +20,7 @@ use shacl::validator::processor::{GraphValidation, ShaclProcessor};
 use shacl::validator::report::ValidationResult;
 use shacl::validator::store::Graph;
 use shacl::validator::{ShaclConfig, ShaclValidationMode};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 const SH: &str = "http://www.w3.org/ns/shacl#";
 
@@ -176,6 +176,9 @@ fn refuse(store: &Store) -> Result<(), ShapesInvalid> {
 /// implicit class target (a shape that is itself an `rdfs:Class`) would hit the same rudof 0.3.35
 /// bug on a blank focus node, and needs the same rewrite.
 ///
+/// rudof keeps one `sh:message` per subject and language, whichever it reads last, in no fixed
+/// order. So it is handed only the smallest of each, which keeps a result the same between runs.
+///
 /// Blank-node instances are deliberately left unchecked by the SPARQL shapes. A blank-node
 /// `hali:Resource` is still reported, by `hali:ResourceShape`'s `sh:nodeKind sh:IRI` (SHACL Core,
 /// which rudof evaluates without SPARQL).
@@ -185,6 +188,8 @@ fn shapes(store: &Store, classes: &Classes) -> Result<IRSchema, ShapesInvalid> {
     let target_node = NamedNodeRef::new_unchecked(&target_node);
     let sparql = format!("{SH}sparql");
     let core = NamedNodeRef::new_unchecked(CORE_GRAPH);
+    let message = format!("{SH}message");
+    let mut messages = BTreeMap::new();
     let mut rdf = OxigraphInMemory::new();
     for graph in [CORE_GRAPH, EXTENSIONS_GRAPH] {
         let graph = NamedNodeRef::new_unchecked(graph);
@@ -206,13 +211,35 @@ fn shapes(store: &Store, classes: &Classes) -> Result<IRSchema, ShapesInvalid> {
                     rdf.add_triple_ref(quad.subject.as_ref(), target_node, node.as_ref())
                         .expect("adding to an in-memory graph cannot fail");
                 }
-            } else {
-                add(&mut rdf, quad.as_ref());
+                continue;
+            }
+            match &quad.object {
+                Term::Literal(l) if quad.predicate.as_str() == message => {
+                    let language = l.language().map(str::to_ascii_lowercase);
+                    let smallest = messages
+                        .entry((quad.subject.to_string(), language))
+                        .or_insert_with(|| quad.clone());
+                    if l.value() < literal_value(&smallest.object) {
+                        *smallest = quad;
+                    }
+                }
+                _ => add(&mut rdf, quad.as_ref()),
             }
         }
     }
+    for quad in messages.values() {
+        add(&mut rdf, quad.as_ref());
+    }
     let ast = ShaclParser::new(rdf).parse().map_err(|_| ShapesInvalid)?;
     IRSchema::compile(&ast).map_err(|_| ShapesInvalid)
+}
+
+/// The lexical form of a literal; "" for any other term.
+fn literal_value(term: &Term) -> &str {
+    match term {
+        Term::Literal(l) => l.value(),
+        _ => "",
+    }
 }
 
 /// The data graph's `rdf:type` and `rdfs:subClassOf` triples, by object.
