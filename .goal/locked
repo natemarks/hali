@@ -1,6 +1,0 @@
-tests/core_repair.rs
-tests/cli_repair.rs
-tests/core_relation.rs
-tests/snapshots/cli_repair__unrelate_dangling_json.snap
-tests/snapshots/cli_repair__repair_refused_json_envelope.snap
-tests/schema_contract.rs

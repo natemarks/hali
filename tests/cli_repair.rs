@@ -4,7 +4,6 @@
 //! the issue's contract): `cli_repair__unrelate_dangling_json` (stdout) and
 //! `cli_repair__repair_refused_json_envelope` (stderr). The store is tests/fixtures/relations.
 
-#[cfg(feature = "goal")]
 mod goal {
     use assert_cmd::Command;
     use serde_json::Value;

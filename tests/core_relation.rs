@@ -695,7 +695,6 @@ mod goal {
         );
     }
 
-    #[cfg(feature = "goal")]
     #[test]
     fn unrelate_proceeds_past_a_dangling_relation() {
         // #98: removing an unrelated relation adds no violation, so the dangling one that is

@@ -2,7 +2,6 @@
 //! violation that was not there before (spec §2.7, §9.1). Every other mutation still requires the
 //! whole store to conform. The store is tests/fixtures/relations (see tests/core_relation.rs).
 
-#[cfg(feature = "goal")]
 mod goal {
     use hali::core::scan::{self, Prune, RootScan, ScanOptions, Unhashable};
     use hali::core::{Context, Error, FixedClock, SeededIdGen, relation, resource, validate};
