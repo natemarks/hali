@@ -15,6 +15,7 @@ use std::io::{BufRead, IsTerminal, Read, Write};
 
 /// The most bytes read from the confirmation prompt, newline included.
 const MAX_ANSWER: u64 = 64;
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -2257,7 +2258,7 @@ fn pruning(prune: bool, force: bool) -> core::scan::Prune {
     }
 }
 
-/// A remembered root a bare scan could not walk, and why.
+/// A remembered root a bare scan did not scan, and why.
 #[derive(Serialize)]
 struct Unavailable {
     root: String,
@@ -2265,9 +2266,9 @@ struct Unavailable {
 }
 
 /// A bare `hali scan [--prune [--force]]`: every remembered root with its own settings, as one
-/// run. A root that is gone, not a directory, unreadable, or in the data dir or the state dir
-/// is `unavailable`
-/// and its Resources are never pruned. `roots.json` is never rewritten.
+/// run. A root that is gone, not a directory, unreadable, in the data dir or the state dir, or
+/// empty with Resources cataloged under it, is `unavailable` and its Resources are never pruned.
+/// `roots.json` is never rewritten.
 fn scan_remembered(cli: &Cli, ctx: &Context, config: &core::config::Config) -> Result<(), Error> {
     let Command::Scan { prune, force, .. } = &cli.command else {
         unreachable!("only called for scan");
@@ -2283,6 +2284,8 @@ fn scan_remembered(cli: &Cli, ctx: &Context, config: &core::config::Config) -> R
     // Every root's settings are checked before the store is read.
     let mut planned: Vec<(core::scan::ScanOptions, storage::walk::WalkOptions)> = Vec::new();
     let mut unavailable: Vec<Unavailable> = Vec::new();
+    // The root as remembered, by real path.
+    let mut remembered_as: HashMap<String, &str> = HashMap::new();
     for entry in &remembered {
         let walk = walk_options(
             config,
@@ -2331,6 +2334,7 @@ fn scan_remembered(cli: &Cli, ctx: &Context, config: &core::config::Config) -> R
                 .unwrap_or(DEFAULT_MAX_SIZE),
             media_types,
         };
+        remembered_as.insert(options.root.clone(), &entry.root);
         planned.push((options, walk));
     }
     planned.sort_by(|a, b| a.0.root.cmp(&b.0.root));
@@ -2350,8 +2354,23 @@ fn scan_remembered(cli: &Cli, ctx: &Context, config: &core::config::Config) -> R
             .collect();
         roots.push(core::scan::RootScan { options, entries });
     }
-    let scanned_roots: Vec<String> = roots.iter().map(|r| r.options.root.clone()).collect();
-    let unavailable_roots: Vec<String> = unavailable.iter().map(|u| u.root.clone()).collect();
+    let empty: Vec<String> = core::scan::empty_roots(&store, &roots)
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let mut unavailable_roots: Vec<String> = unavailable.iter().map(|u| u.root.clone()).collect();
+    unavailable.extend(empty.iter().map(|real| Unavailable {
+        root: remembered_as[real].to_string(),
+        reason: "empty, but resources are cataloged under it",
+    }));
+    unavailable.sort_by(|a, b| a.root.cmp(&b.root));
+    // Resources are recorded at real paths.
+    unavailable_roots.extend(empty);
+    let scanned_roots: Vec<String> = roots
+        .iter()
+        .map(|r| r.options.root.clone())
+        .filter(|root| !unavailable_roots.contains(root))
+        .collect();
     let user = core::config::user_name(config, env);
     let result = core::scan::scan_roots(
         ctx,
