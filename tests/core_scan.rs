@@ -1607,6 +1607,8 @@ mod goal {
                 stat_in(&[("/r/present.txt", 11), ("/o/q.txt", 12)]),
                 |p| match p {
                     "/r/e-new" => Ok(facts(p, 0, &sha(0), "text/plain")),
+                    "/r/huge.bin" => Ok(facts(p, 1000, &sha(1000), "text/plain")),
+                    "/r/pic.png" => Ok(facts(p, 8, &sha(8), "image/png")),
                     "/r/noext9" => Ok(facts(p, 9, &sha(9), "application/octet-stream")),
                     "/r/locked.txt" => Err(Unhashable::Unreadable),
                     "/r/copy.txt" => Ok(facts(p, 11, &sha(11), "text/plain")),
@@ -1617,7 +1619,22 @@ mod goal {
             );
             let m = result.unwrap();
             let v = &m.value;
-            assert!(v.relinked.is_empty() && v.ambiguous.is_empty() && v.pruned.is_empty());
+            assert!(v.relinked.is_empty() && v.pruned.is_empty());
+            // A filtered file with a Missing Resource's content only protects it.
+            let mut kept: Vec<(&str, Vec<String>)> = v
+                .ambiguous
+                .iter()
+                .map(|a| (a.resource.path.as_str(), a.candidates.clone()))
+                .collect();
+            kept.sort();
+            assert_eq!(
+                kept,
+                vec![
+                    ("/r/blob-old", strings(&["/r/noext9"])),
+                    ("/r/huge-old.bin", strings(&["/r/huge.bin"])),
+                    ("/r/pic-old.png", strings(&["/r/pic.png"])),
+                ]
+            );
             // The empty file and both copies of present content are registered as usual.
             assert_eq!(
                 paths(&v.added),
@@ -1640,16 +1657,18 @@ mod goal {
                     "/r/pic-old.png"
                 ]
             );
-            assert_eq!(tally(&v.counts), [3, 0, 0, 0, 1, 5, 0, 2]);
-            // Too large and ruled out by name: never opened.
+            assert_eq!(tally(&v.counts), [3, 0, 0, 3, 1, 5, 0, 2]);
+            // Too large and ruled out by name: opened only to compare with a Missing Resource.
             assert_eq!(
                 sorted(inspects),
                 strings(&[
                     "/r/copy.txt",
                     "/r/copyq.txt",
                     "/r/e-new",
+                    "/r/huge.bin",
                     "/r/locked.txt",
-                    "/r/noext9"
+                    "/r/noext9",
+                    "/r/pic.png"
                 ])
             );
         }

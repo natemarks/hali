@@ -212,9 +212,8 @@ pub fn empty_roots<'a>(store: &Store, roots: &'a [RootScan]) -> Vec<&'a str> {
 /// only its walk's skipped entries are reported.
 ///
 /// A new file (one whose path no Resource records) is a candidate unless it is over its root's
-/// `max_size` (skipped `too_large`, never opened), its name or content rules it out by its
-/// root's media type patterns (dropped, not reported), it vanished (dropped) or it cannot be
-/// hashed (skipped). A path walked under several roots counts once: it is a candidate when any
+/// `max_size` (skipped `too_large`), its name or content rules it out by its root's media type
+/// patterns (dropped, not reported), it vanished (dropped) or it cannot be hashed (skipped). A path walked under several roots counts once: it is a candidate when any
 /// of those roots would make it one, and is otherwise skipped for the first reason in byte
 /// order of the roots; it is hashed at most once. Every Resource under a scanned root is `stat`ed once: no regular file there is
 /// missing, a Stale one is hashed and refreshed as `refresh` does, the rest are unchanged; the
@@ -223,7 +222,10 @@ pub fn empty_roots<'a>(store: &Store, roots: &'a [RootScan]) -> Vec<&'a str> {
 /// Missing Resource having its content, relinks that Resource as `relink` does; when the match
 /// is not one-to-one, the Resources are ambiguous and their candidates are not registered. A
 /// Resource under an unavailable root is never relinked: it is ambiguous with the candidate it
-/// would have taken.
+/// would have taken. A file the filters rule out is never registered or relinked, but a Missing
+/// Resource under a scanned root, not under an unavailable one, that the moves left unmatched
+/// and that has its size and SHA-256 is ambiguous with it; it is opened at most once, only when
+/// such a Resource has its size, and one that cannot be hashed is ignored.
 /// With `prune`, the Missing Resources under the roots that are not ambiguous, and not under an
 /// unavailable root, are forgotten as `forget` forgets them, unless another Resource relates to
 /// one (`Prune::On`). The other candidates are registered, ids minted in byte order of their
@@ -264,6 +266,9 @@ pub fn scan_roots<I: IntoIterator<Item = Walked>>(
     let mut skips: BTreeMap<String, &'static str> = BTreeMap::new();
     let mut inspected: HashMap<String, Result<FileFacts, Unhashable>> = HashMap::new();
     let several = roots.len() > 1;
+    // New paths the filters rule out: the byte size, and the facts when already hashed. Such a
+    // file still protects a Missing Resource with its content.
+    let mut withheld: BTreeMap<String, (u64, Option<FileFacts>)> = BTreeMap::new();
     for RootScan { options, entries } in roots {
         let ruled_out = |media_type: &str| {
             !options.media_types.is_empty()
@@ -280,12 +285,14 @@ pub fn scan_roots<I: IntoIterator<Item = Walked>>(
                         // Registered under another root, or cataloged.
                         (path, None)
                     } else if byte_size > options.max_size {
+                        withheld.entry(path.clone()).or_insert((byte_size, None));
                         (path, Some(reason(SkipReason::TooLarge)))
                     } else if !options.media_types.is_empty()
                         && glob_type(path.rsplit('/').next().unwrap_or(&path))
                             .is_some_and(|t| ruled_out(&t))
                     {
-                        // The name alone rules it out: not hashed.
+                        // The name alone rules it out: not hashed here.
+                        withheld.entry(path.clone()).or_insert((byte_size, None));
                         (path, None)
                     } else {
                         let facts = match inspected.get(&path) {
@@ -301,9 +308,12 @@ pub fn scan_roots<I: IntoIterator<Item = Walked>>(
                         };
                         match facts {
                             Ok(facts) => {
-                                if !ruled_out(&facts.media_type) {
+                                if ruled_out(&facts.media_type) {
+                                    withheld.insert(path.clone(), (facts.byte_size, Some(facts)));
+                                } else {
                                     skips.remove(&path);
                                     inspected.remove(&path);
+                                    withheld.remove(&path);
                                     registered.insert(path.clone(), facts);
                                 }
                                 (path, None)
@@ -328,7 +338,6 @@ pub fn scan_roots<I: IntoIterator<Item = Walked>>(
         }
     }
     drop(known);
-    drop(inspected);
     let mut skipped: Vec<Skipped> = skips
         .into_iter()
         .map(|(path, reason)| Skipped { path, reason })
@@ -466,16 +475,67 @@ pub fn scan_roots<I: IntoIterator<Item = Walked>>(
     missing.retain(|r| !moved_away.contains(r));
     drop(moved_away);
 
-    // Prune: the Missing Resources under the roots that are not ambiguous and not under an
-    // unavailable root; relations are read from the store as it was, so one from another pruned
-    // Resource still keeps a Resource.
-    let unsure: HashSet<&NamedNode> = ambiguous.iter().map(|(r, _)| r).collect();
     let protected = |r: &NamedNode| {
         !unavailable.is_empty() && {
             let path = resource::recorded_path(store, r);
             unavailable.iter().any(|root| under_root(root, &path))
         }
     };
+
+    // Filtered files: never registered or relinked, but a Missing Resource left unmatched whose
+    // content one has is ambiguous. A file is opened only when such a Resource has its size.
+    let mut unmatched: BTreeMap<u64, Vec<(NamedNode, String, Vec<String>)>> = BTreeMap::new();
+    let unsure: HashSet<&NamedNode> = ambiguous.iter().map(|(r, _)| r).collect();
+    for r in &missing {
+        let size = resource::recorded_size(store, r);
+        if size > 0
+            && !unsure.contains(r)
+            && !protected(r)
+            && let Some(sha) = resource::recorded_sha256(store, r)
+        {
+            unmatched
+                .entry(size)
+                .or_default()
+                .push((r.clone(), sha, Vec::new()));
+        }
+    }
+    drop(unsure);
+    for (path, (size, facts)) in withheld {
+        let Some(same_size) = unmatched.get_mut(&size) else {
+            continue;
+        };
+        let facts = match facts.map(Ok).or_else(|| inspected.remove(&path)) {
+            Some(facts) => facts,
+            None => {
+                hashed += 1;
+                let facts = inspect(&path);
+                progress(seen, hashed);
+                facts
+            }
+        };
+        // One that cannot be read is no match, and is not reported.
+        let Ok(facts) = facts else {
+            continue;
+        };
+        for (_, sha, candidates) in same_size {
+            if facts.byte_size == size && facts.sha256 == *sha && candidates.len() < MAX_CANDIDATES
+            {
+                candidates.push(path.clone());
+            }
+        }
+    }
+    ambiguous.extend(
+        unmatched
+            .into_values()
+            .flatten()
+            .filter(|(_, _, candidates)| !candidates.is_empty())
+            .map(|(r, _, candidates)| (r, candidates)),
+    );
+
+    // Prune: the Missing Resources under the roots that are not ambiguous and not under an
+    // unavailable root; relations are read from the store as it was, so one from another pruned
+    // Resource still keeps a Resource.
+    let unsure: HashSet<&NamedNode> = ambiguous.iter().map(|(r, _)| r).collect();
     let pruned: Vec<NamedNode> = missing
         .iter()
         .filter(|r| !protected(r))

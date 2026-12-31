@@ -212,7 +212,9 @@ remembers `~/notes` as a Scan root, with the flags given, in `roots.json` in hal
 - `hali scan --forget-root ~/notes` stops remembering a root; its Resources stay cataloged.
 
 `--prune` forgets the Missing Resources under the scanned roots (files are never deleted), with
-`forget`'s rules. It needs confirmation, so preview it with `hali --dry-run --json scan --prune`.
+`forget`'s rules. A file that a filter (`--max-size`, `--media-type`) hides is not registered,
+but it keeps a Missing Resource with its content from being pruned: that Resource is
+`ambiguous`, and `hali relink <ref> <path>` settles it. `--prune` needs confirmation, so preview it with `hali --dry-run --json scan --prune`.
 `scan --prune --yes` is destructive: it forgets them without asking, under every remembered
 root for a bare scan, so never run it without the user's approval of that dry run.
 
