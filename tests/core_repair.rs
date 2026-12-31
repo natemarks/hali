@@ -175,6 +175,55 @@ mod goal {
         );
     }
 
+    /// Row 5: two missing values of one `sh:hasValue` give results that are equal in every
+    /// member. One is already there, so removing the second value adds one result, and the
+    /// comparison has to count results, not only look for an equal one.
+    #[test]
+    fn unrelate_adding_a_repeat_of_an_existing_result_is_refused() {
+        let shape = format!(
+            "ex:Values a sh:NodeShape ; sh:targetNode <urn:uuid:{R3}> ; \
+             sh:property ex:ValuesProperty .\n\
+             ex:ValuesProperty a sh:PropertyShape ; sh:path hali:annotates ; \
+             sh:hasValue <urn:uuid:{R1}> , <urn:uuid:{R2}> .\n"
+        );
+        let (mut store, _dir) = load_with(&[("extensions.ttl", &shape)]);
+        assert_eq!(
+            violations(&store),
+            [(nt(R3), None)],
+            "control: r2 is missing"
+        );
+        let before = all_quads(&store);
+        let err = relation::unrelate(&ctx(), &mut store, R3, "annotates", R1).unwrap_err();
+        refused_with_one_new(&err, R3);
+        assert_eq!(
+            all_quads(&store),
+            before,
+            "a refused call changed the store"
+        );
+    }
+
+    /// Row 8: a shape with two `sh:message`s in one language gives the same result every time
+    /// the store is validated, so a repair beside it is never taken to add a violation. Each
+    /// attempt loads the store again, and many attempts make a message picked at random show.
+    #[test]
+    fn unrelate_beside_a_shape_with_two_messages_always_succeeds() {
+        let shape = format!(
+            "ex:Needs a sh:NodeShape ; sh:targetNode <urn:uuid:{R5}> ; \
+             sh:property ex:NeedsProperty .\n\
+             ex:NeedsProperty a sh:PropertyShape ; sh:path hali:annotates ; sh:minCount 1 ; \
+             sh:message \"first\"@en , \"second\"@en .\n"
+        );
+        let dangling = triple(R1, "dcterms:relation", GONE);
+        for attempt in 0..40 {
+            let (mut store, _dir) =
+                load_with(&[("resources.ttl", &dangling), ("extensions.ttl", &shape)]);
+            assert_eq!(violations(&store).len(), 2, "control");
+            relation::unrelate(&ctx(), &mut store, R1, "dcterms:relation", GONE)
+                .unwrap_or_else(|e| panic!("attempt {attempt}: {e:?}"));
+            assert_eq!(violations(&store), [(nt(R5), None)]);
+        }
+    }
+
     /// Row 6 (guard): `relate` still requires the whole store to conform.
     #[test]
     fn relate_still_requires_conformance() {
