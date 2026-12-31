@@ -1,0 +1,2 @@
+tests/core_scan_unavailable.rs
+tests/cli_scan_unavailable.rs
