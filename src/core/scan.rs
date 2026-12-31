@@ -213,19 +213,20 @@ pub fn empty_roots<'a>(store: &Store, roots: &'a [RootScan]) -> Vec<&'a str> {
 ///
 /// A new file (one whose path no Resource records) is a candidate unless it is over its root's
 /// `max_size` (skipped `too_large`), its name or content rules it out by its root's media type
-/// patterns (dropped, not reported), it vanished (dropped) or it cannot be hashed (skipped). A path walked under several roots counts once: it is a candidate when any
-/// of those roots would make it one, and is otherwise skipped for the first reason in byte
-/// order of the roots; it is hashed at most once. Every Resource under a scanned root is `stat`ed once: no regular file there is
+/// patterns (dropped, not reported), it vanished (dropped) or it cannot be hashed (skipped). A path
+/// walked under several roots counts once: it is a candidate when any of those roots would make it
+/// one, and is otherwise skipped for the first reason in byte order of the roots; it is hashed at
+/// most once. Every Resource under a scanned root is `stat`ed once: no regular file there is
 /// missing, a Stale one is hashed and refreshed as `refresh` does, the rest are unchanged; the
 /// filters never apply to them. A non-empty candidate with the size and SHA-256 of exactly one
-/// Missing Resource (store-wide; one outside the roots is `stat`ed only then), and no other
-/// Missing Resource having its content, relinks that Resource as `relink` does; when the match
-/// is not one-to-one, the Resources are ambiguous and their candidates are not registered. A
-/// Resource under an unavailable root is never relinked: it is ambiguous with the candidate it
-/// would have taken. A file the filters rule out is never registered or relinked, but a Missing
-/// Resource under a scanned root, not under an unavailable one, that the moves left unmatched
-/// and that has its size and SHA-256 is ambiguous with it; it is opened at most once, only when
-/// such a Resource has its size, and one that cannot be hashed is ignored.
+/// Missing Resource (store-wide; one outside the roots is `stat`ed only then), and no other Missing
+/// Resource having its content, relinks that Resource as `relink` does; when the match is not
+/// one-to-one, the Resources are ambiguous and their candidates are not registered. A Resource
+/// under an unavailable root is never relinked: it is ambiguous with the candidate it would have
+/// taken. A file the filters rule out is never registered or relinked, but a Missing Resource under
+/// a scanned root, not under an unavailable one, that the moves left unmatched and that has its
+/// size and SHA-256 is ambiguous with it; it is opened at most once, only when such a Resource has
+/// its size, and one that cannot be hashed is ignored.
 /// With `prune`, the Missing Resources under the roots that are not ambiguous, and not under an
 /// unavailable root, are forgotten as `forget` forgets them, unless another Resource relates to
 /// one (`Prune::On`). The other candidates are registered, ids minted in byte order of their
