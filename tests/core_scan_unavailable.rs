@@ -1,7 +1,6 @@
 //! Goal tests for #164 in `core`: a bare scan never relinks a Resource of an unavailable root
 //! (spec §7, §9.1 **Bare scan:**).
 
-#[cfg(feature = "goal")]
 mod goal {
     use hali::core::resource::{self, FileFacts};
     use hali::core::scan::{self, Prune, RootScan, ScanOptions, Scanned, Unhashable};
