@@ -1,0 +1,2 @@
+tests/core_scan_filtered.rs
+tests/cli_scan_filtered.rs
