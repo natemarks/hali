@@ -2267,7 +2267,7 @@ struct Unavailable {
 
 /// A bare `hali scan [--prune [--force]]`: every remembered root with its own settings, as one
 /// run. A root that is gone, not a directory, unreadable, in the data dir or the state dir, or
-/// empty with Resources cataloged under it, is `unavailable` and its Resources are never pruned.
+/// empty with Resources cataloged under it, is `unavailable` and its Resources are never pruned or relinked.
 /// `roots.json` is never rewritten.
 fn scan_remembered(cli: &Cli, ctx: &Context, config: &core::config::Config) -> Result<(), Error> {
     let Command::Scan { prune, force, .. } = &cli.command else {
