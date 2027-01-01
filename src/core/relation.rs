@@ -304,7 +304,8 @@ pub fn relate(
 /// Removes exactly the triple `<from> <relation> <to>` from `resources.ttl` (not a
 /// sub-property's, not the reverse) and bumps `from`'s catalog record `dcterms:modified`. `to`
 /// may be the full UUID of a Resource that is no longer cataloged. An absent triple, or one only
-/// `extensions.ttl` holds, is a no-op.
+/// `extensions.ttl` holds, is a no-op. Refused if it would add a SHACL violation; those the store
+/// already has do not block it.
 pub fn unrelate(
     ctx: &Context,
     store: &mut Store,
@@ -323,7 +324,7 @@ pub fn unrelate(
     let mut added = Vec::new();
     let mut removed = vec![quad];
     resource::touch(ctx, store, &subject, &mut added, &mut removed);
-    validate::guard(store, &added, &removed)?;
+    validate::guard_repair(store, &added, &removed)?;
     let changes = apply(store, &added, &removed);
     Ok(Mutation { value, changes })
 }

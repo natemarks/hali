@@ -207,6 +207,7 @@ mod goal {
         ("cli_relation__relation_remove_json", "relation remove"),
         ("cli_relation__show_relations_json", "show"),
         ("cli_relation__unrelate_json", "unrelate"),
+        ("cli_repair__unrelate_dangling_json", "unrelate"),
     ];
 
     /// Snapshots written by the active goal (#19): hidden from a build without the goal

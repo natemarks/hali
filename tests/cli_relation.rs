@@ -727,7 +727,7 @@ mod goal {
     #[test]
     fn unrelate_dangling_full_uuid() {
         // A hand-edited relation to a Resource that is no longer cataloged breaks the target
-        // shape: every mutation is refused until `unrelate` removes it, by the full UUID.
+        // shape: `relate` is refused until `unrelate` removes it, by the full UUID.
         let env = Env::new();
         env.append(
             "resources.ttl",

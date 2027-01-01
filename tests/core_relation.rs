@@ -103,7 +103,7 @@ mod goal {
         @prefix dcterms: <http://purl.org/dc/terms/> .\n\
         @prefix prov: <http://www.w3.org/ns/prov#> .\n\
         @prefix hali: <https://w3id.org/hali#> .\n";
-    /// A store with a Concept that has no label: every mutation of it fails SHACL.
+    /// A store with a Concept that has no label: it fails SHACL.
     const BROKEN: &str = "hali:nolabel a skos:Concept ; skos:inScheme hali:topics .\n";
 
     fn ctx_in(language: &str) -> Context {
@@ -670,10 +670,10 @@ mod goal {
     }
 
     #[test]
-    fn dangling_relation_makes_every_mutation_fail_shacl() {
+    fn dangling_relation_makes_relate_fail_shacl() {
         // `relate` to a node that is no cataloged Resource cannot be asked for (it is
-        // UNKNOWN_RESOURCE), but one already in the store breaks the target shape, so every
-        // mutation is refused until `unrelate` clears it.
+        // UNKNOWN_RESOURCE), but one already in the store breaks the target shape, so `relate`
+        // is refused until `unrelate` clears it.
         let dangling = format!("<urn:uuid:{R1}> dcterms:relation <urn:uuid:{GONE}> .");
         let (mut store, _dir) = load_with(&[("resources.ttl", &dangling)]);
         let before = all_quads(&store);
@@ -693,12 +693,23 @@ mod goal {
             "{}",
             err.details
         );
-        let err = refused!(
+    }
+
+    #[test]
+    fn unrelate_proceeds_past_a_dangling_relation() {
+        // #98: removing an unrelated relation adds no violation, so the dangling one that is
+        // already there does not refuse it.
+        let dangling = format!("<urn:uuid:{R1}> dcterms:relation <urn:uuid:{GONE}> .");
+        let (mut store, _dir) = load_with(&[("resources.ttl", &dangling)]);
+        let m = relation::unrelate(&ctx(), &mut store, R3, "annotates", R1).unwrap();
+        assert_eq!(m.value, link(R3, "annotates", R1));
+        assert!(!holds(&store, &urn(R3), &hali_term("annotates"), &urn(R1)));
+        assert!(holds(
             &store,
-            &before,
-            relation::unrelate(&ctx(), &mut store, R3, "annotates", R1),
-        );
-        assert_eq!(err.rule, "SHACL_VIOLATION", "{err:?}");
+            &urn(R1),
+            &format!("{DCT}relation"),
+            &urn(GONE)
+        ));
     }
 
     // ---- criterion 2: custom kinds, a mandatory standard parent --------------------------------
@@ -2019,19 +2030,20 @@ mod goal {
 
     #[test]
     fn forget_blocked_before_shacl() {
-        // A store that does not conform: the relations block first; --force then meets SHACL.
+        // A store that does not conform: the relations block first; --force then meets SHACL,
+        // because `r5 quotes r3` in extensions.ttl would be left pointing at no Resource.
         let (mut store, _dir) = load_with(&[("vocabulary.ttl", BROKEN)]);
         let before = all_quads(&store);
         let err = refused!(
             &store,
             &before,
-            resource::forget(&ctx(), &mut store, R1, false),
+            resource::forget(&ctx(), &mut store, R3, false),
         );
         assert_eq!(err.rule, "FORGET_BLOCKED_BY_RELATIONS");
         let err = refused!(
             &store,
             &before,
-            resource::forget(&ctx(), &mut store, R1, true),
+            resource::forget(&ctx(), &mut store, R3, true),
         );
         assert_eq!(err.rule, "SHACL_VIOLATION");
     }
