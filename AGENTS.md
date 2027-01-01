@@ -51,6 +51,8 @@ See `docs/spec.md` §12. In short: `src/{cli,core,ontology,storage,media_type,pa
 
 Feature branches off `main` and reviewed PRs; no direct pushes to `main`. Releases go through `make release-prepare` / `make release-publish` (spec §13.3).
 
+Keep [`ROADMAP.md`](ROADMAP.md) current: a PR that closes an issue removes it there, and a new issue is added to its area.
+
 ## Agent skills
 
 ### Issue tracker
