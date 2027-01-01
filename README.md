@@ -19,6 +19,7 @@ In Neovim: `:Hali find` (a picker whose preview shows a text file's contents, or
 ## Docs
 
 - [Specification](docs/spec.md)
+- [Roadmap](ROADMAP.md)
 - [Agent usage guide](docs/agent-usage.md) (also `hali help agents`)
 - [How to back up and restore your data](docs/how-to/backup-and-restore.md)
 - [How to pick and act on Resources with fzf](docs/how-to/fzf.md)
