@@ -1113,7 +1113,6 @@ mod types {
 
 /// #78: a summary of the form `X|would X|unchanged` prints `unchanged` whenever `changes` is
 /// empty, dry run or not.
-#[cfg(feature = "goal")]
 mod unchanged {
     use super::{Env, json};
 
