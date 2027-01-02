@@ -1,7 +1,6 @@
 //! Goal tests for unknown config keys at the `core` seam (#190, spec §4.1): `core` returns the
 //! unknown keys in `Config::unknown_keys` (display names, unescaped, sorted) and prints nothing.
 
-#[cfg(feature = "goal")]
 mod goal {
     use hali::core::config::parse;
     use std::path::Path;
