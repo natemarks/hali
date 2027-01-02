@@ -357,6 +357,19 @@ pub(crate) fn catalog_quads(
     Ok((resource, quads))
 }
 
+/// Checks the references `add_all` takes (Types, then tags), so that a caller can report an
+/// unknown one before it reads any file.
+pub fn check_add_refs(
+    ctx: &Context,
+    store: &Store,
+    types: &[String],
+    tags: &[String],
+) -> Result<(), Error> {
+    resolve_types(ctx, store, types)?;
+    resolve_tags(ctx, store, tags)?;
+    Ok(())
+}
+
 /// Catalogs several files, typing the newly cataloged ones with the Types `types` references and
 /// tagging them with the Concepts `tags` references, in one mutation with one SHACL check: every
 /// reference is resolved first (Types, then tags), and on an error the store is untouched. A

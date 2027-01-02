@@ -1388,30 +1388,22 @@ mod goal {
     }
 
     #[test]
-    fn possible_move_comes_before_unknown_type_and_concept() {
+    fn unknown_type_and_concept_come_before_possible_move() {
         let env = Env::moved();
         let moved = env.p("moved/renamed.txt");
         let before = env.state();
-        for flag in [["--type", "Nope"], ["--tag", "nope"]] {
-            let v = failed(
-                &env.run(["--json", "add", moved.as_str(), flag[0], flag[1]]),
-                1,
-                "POSSIBLE_MOVE",
-            );
-            assert_eq!(v["error"]["details"]["path"], moved);
+        // With or without --new, the unknown reference is the error (spec §9.1).
+        for new in [&[][..], &["--new"][..]] {
+            for (flag, value, rule) in [
+                ("--type", "Nope", "UNKNOWN_TYPE"),
+                ("--tag", "nope", "UNKNOWN_CONCEPT"),
+            ] {
+                let mut args = vec!["--json", "add", moved.as_str(), flag, value];
+                args.extend_from_slice(new);
+                failed(&env.run(args), 1, rule);
+            }
         }
         snapshot_is_unchanged(&env, &before, "refused adds");
-        // With --new the same references are the error.
-        failed(
-            &env.run(["--json", "add", "--new", moved.as_str(), "--type", "Nope"]),
-            1,
-            "UNKNOWN_TYPE",
-        );
-        failed(
-            &env.run(["--json", "add", "--new", moved.as_str(), "--tag", "nope"]),
-            1,
-            "UNKNOWN_CONCEPT",
-        );
     }
 
     #[test]
