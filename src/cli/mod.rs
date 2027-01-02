@@ -718,8 +718,12 @@ pub fn run() -> ExitCode {
             return ExitCode::from(3);
         }
     };
-    match execute(&cli, clock, ids) {
-        Ok(()) => ExitCode::SUCCESS,
+    let mut warnings = String::new();
+    match execute(&cli, clock, ids, &mut warnings) {
+        Ok(()) => {
+            eprint!("{warnings}");
+            ExitCode::SUCCESS
+        }
         Err(err) => {
             report(&err, cli.json);
             ExitCode::from(err.exit_code())
@@ -801,7 +805,14 @@ fn show_schema(cli: &Cli, words: &[String]) -> ExitCode {
     }
 }
 
-fn execute(cli: &Cli, clock: Box<dyn Clock>, ids: Box<dyn IdGen>) -> Result<(), Error> {
+/// Runs `cli`. Text mode prints the config warnings before the command runs; under `--json` they
+/// are left in `deferred`, for the caller to print if the command succeeds.
+fn execute(
+    cli: &Cli,
+    clock: Box<dyn Clock>,
+    ids: Box<dyn IdGen>,
+    deferred: &mut String,
+) -> Result<(), Error> {
     // Checked on every command but `schema`, before the store is read.
     let agent = core::config::agent_name(
         cli.agent.as_deref(),
@@ -823,11 +834,29 @@ fn execute(cli: &Cli, clock: Box<dyn Clock>, ids: Box<dyn IdGen>) -> Result<(), 
         },
         None => core::config::Config::default(),
     };
+    // An invalid config reports only `CONFIG_INVALID`, so scan's excludes are checked before
+    // any warning.
+    if let Command::Scan {
+        list: false,
+        forget_root: None,
+        ..
+    } = &cli.command
+    {
+        check_scan_excludes(&config, config_path.as_deref())?;
+    }
+    if let Some(path) = &config_path {
+        let warnings = config_warnings(path, &config.unknown_keys);
+        if cli.json {
+            *deferred = warnings;
+        } else {
+            eprint!("{warnings}");
+        }
+    }
     let ctx = Context::new(&config.language, clock, ids)
         .with_open(config.open.clone())
         .with_agent(agent);
     if let Command::Scan { .. } = &cli.command {
-        return scan(cli, &ctx, &config, config_path.as_deref());
+        return scan(cli, &ctx, &config);
     }
     if let Command::Relink { .. } = &cli.command {
         return relink(cli, &ctx, &config);
@@ -1895,13 +1924,7 @@ const DEFAULT_MAX_SIZE: u64 = 1 << 30;
 
 /// `hali scan` (spec §9.1 **Scan:**): `--list`, `--forget-root`, a scan of one root, or a bare
 /// scan of every remembered root. Its usage errors were checked by `scan_usage`.
-fn scan(
-    cli: &Cli,
-    ctx: &Context,
-    config: &core::config::Config,
-    config_path: Option<&Path>,
-) -> Result<(), Error> {
-    use storage::walk::WalkOptions;
+fn scan(cli: &Cli, ctx: &Context, config: &core::config::Config) -> Result<(), Error> {
     let Command::Scan {
         root,
         list,
@@ -1917,16 +1940,22 @@ fn scan(
     if let Some(arg) = forget_root {
         return scan_forget_root(cli, arg);
     }
-    if WalkOptions::new(false, false, config.scan.exclude.clone(), Vec::new()).is_err() {
-        return Err(Error::config_invalid(
-            config_path.unwrap_or(Path::new("config.toml")),
-            "[scan] exclude has a pattern that is not a gitignore glob, or starts with !",
-        ));
-    }
     match root {
         Some(root) => scan_one(cli, ctx, config, root),
         None => scan_remembered(cli, ctx, config),
     }
+}
+
+/// `[scan] exclude` must hold gitignore globs; only a scan that walks checks it.
+fn check_scan_excludes(config: &core::config::Config, path: Option<&Path>) -> Result<(), Error> {
+    storage::walk::WalkOptions::new(false, false, config.scan.exclude.clone(), Vec::new())
+        .map(drop)
+        .map_err(|_| {
+            Error::config_invalid(
+                path.unwrap_or(Path::new("config.toml")),
+                "[scan] exclude has a pattern that is not a gitignore glob, or starts with !",
+            )
+        })
 }
 
 /// `hali scan --list`: the remembered Scan roots, read-only.
@@ -3427,6 +3456,18 @@ fn print_json(value: &impl Serialize) {
 }
 
 /// Writes an error to stderr: the JSON envelope, or `error:` and `hint:` lines.
+/// One `warning:` line per unknown config key, path and key escaped (spec §4.1, §9.3).
+fn config_warnings(path: &Path, unknown_keys: &[String]) -> String {
+    let path = printable(&path.display().to_string());
+    unknown_keys
+        .iter()
+        .map(|key| {
+            let key = printable(key);
+            format!("warning: config file {path}: unknown key `{key}` is ignored\n")
+        })
+        .collect()
+}
+
 fn report(err: &Error, json: bool) {
     if json {
         let envelope = ErrorOutput {

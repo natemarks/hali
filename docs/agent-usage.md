@@ -132,6 +132,9 @@ text mode the same error is one `error:` line and one `hint:` line on stderr.
 
 `STORE_LOCKED` (exit 3) means another hali process held the store for 5 seconds: retry later.
 
+A `warning:` line on stderr with exit 0 is informational (such as an unknown config key): the
+command ran.
+
 ## 6. Confirmation and `--yes`
 
 `forget`, `scan --prune`, `concept remove`, `type remove`, `relation remove` and

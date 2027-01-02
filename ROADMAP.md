@@ -1,29 +1,27 @@
 # hali roadmap
 
-Last updated: 2027-01-01, against 138 open issues. The issue tracker is the source of truth for each item; this file groups and orders them. Version numbers are targets, not promises.
+Last updated: 2027-01-01, against 137 open issues. The issue tracker is the source of truth for each item; this file groups and orders them. Version numbers are targets, not promises.
 
 ## Where things stand
 
-v0.2.0 is released. The four "safe to rely on" bugs (#163, #164, #159, #98) are merged and wait for a 0.2.1 release.
+v0.2.1 is released, with the four "safe to rely on" bugs (#163, #164, #159, #98) fixed.
 
 ## Order of work
 
 | Order | Milestone | Goal | Issues |
 |---|---|---|---|
-| 1 | **0.2.1** | Ship the merged fixes | release only |
-| 2 | **0.3 Daily use** | Remove the friction met in everyday use | #229 #230 #231 #114 #190 #78 #77 #140 |
-| 3 | **0.4 Find and describe** | Find and reuse metadata | #239 first, then the new features below |
-| 4 | **0.5 Larger collections** | Stay quick and bounded as the catalog grows | #157 #60 #48 #143 #200 #111 |
-| 5 | **0.6 AI agents** | Know which agent changed what | #238 #175 #173 #172 #174 #59 |
+| 1 | **0.3 Daily use** | Remove the friction met in everyday use | #229 #230 #231 #114 #78 #77 #140 |
+| 2 | **0.4 Find and describe** | Find and reuse metadata | #239 first, then the new features below |
+| 3 | **0.5 Larger collections** | Stay quick and bounded as the catalog grows | #157 #60 #48 #143 #200 #111 |
+| 4 | **0.6 AI agents** | Know which agent changed what | #238 #175 #173 #172 #174 #59 |
 | Ongoing | Hardening and cleanup | Taken in small batches, by group | the rest |
 
 ### Why this order
 
-1. **0.2.1** costs only a release, and the fixes protect your data.
-2. **Daily use:** #229–#231 are small plugin fixes (#229 and #230 are ready for an agent). #114 stops one bad file aborting `refresh --all`. #190 reports mistyped config keys, which are silently ignored today. #140 stops a scan hanging on an endless file.
-3. **Find and describe:** most of what was missed in real use is here. #239 comes first because it decides whether adding a JSON key bumps `schema_version`, and most of these features add keys.
-4. **Larger collections:** worth doing when the catalog reaches thousands of Resources. Pruning 4,000 Resources took about 47 s when #157 was filed.
-5. **AI agents:** worth doing when agents start writing to the store regularly. #238 needs a person.
+1. **Daily use:** #229–#231 are small plugin fixes (#229 and #230 are ready for an agent). #114 stops one bad file aborting `refresh --all`. #140 stops a scan hanging on an endless file.
+2. **Find and describe:** most of what was missed in real use is here. #239 comes first because it decides whether adding a JSON key bumps `schema_version`, and most of these features add keys.
+3. **Larger collections:** worth doing when the catalog reaches thousands of Resources. Pruning 4,000 Resources took about 47 s when #157 was filed.
+4. **AI agents:** worth doing when agents start writing to the store regularly. #238 needs a person.
 
 ### Bring forward if this applies to you
 
@@ -75,7 +73,7 @@ v0.2.0 is released. The four "safe to rely on" bugs (#163, #164, #159, #98) are 
 | `hali new` | Race, permissions, path edge cases | #214 #215 #216 #217 |
 | Output, errors, help and schema | Escaping, error envelope, JSON schemas, `schema_version` | #52 #53 #61 #84 #87 #92 #94 #107 #109 #118 #119 #120 #121 #124 #125 #126 #129 #130 #239 |
 | Agents and skill | Agent attribution and identity, skill permissions | #59 #172 #173 #174 #175 #237 #238 |
-| Config and install | Config warnings, `make install`, completions, hooks | #190 #192 #193 #194 #195 #196 #197 |
+| Config and install | `make install`, completions, hooks | #192 #193 #194 #195 #196 #197 |
 | Scale and performance | Cost per mutation, large scans, long lock holds | #48 #60 #143 #157 #200 |
 | Build, tests and dependencies | Permanent guards, test gaps, audit notes | #40 #41 #42 #51 #63 #67 #81 #145 |
 
