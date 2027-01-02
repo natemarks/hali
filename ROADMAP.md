@@ -1,6 +1,6 @@
 # hali roadmap
 
-Last updated: 2027-01-01, against 137 open issues. The issue tracker is the source of truth for each item; this file groups and orders them. Version numbers are targets, not promises.
+Last updated: 2027-01-02, against 136 open issues. The issue tracker is the source of truth for each item; this file groups and orders them. Version numbers are targets, not promises.
 
 ## Where things stand
 
@@ -10,7 +10,7 @@ v0.2.1 is released, with the four "safe to rely on" bugs (#163, #164, #159, #98)
 
 | Order | Milestone | Goal | Issues |
 |---|---|---|---|
-| 1 | **0.3 Daily use** | Remove the friction met in everyday use | #229 #230 #231 #114 #78 #77 #140 |
+| 1 | **0.3 Daily use** | Remove the friction met in everyday use | #229 #230 #231 #114 #78 #140 |
 | 2 | **0.4 Find and describe** | Find and reuse metadata | #239 first, then the new features below |
 | 3 | **0.5 Larger collections** | Stay quick and bounded as the catalog grows | #157 #60 #48 #143 #200 #111 |
 | 4 | **0.6 AI agents** | Know which agent changed what | #238 #175 #173 #172 #174 #59 |
@@ -65,7 +65,7 @@ v0.2.1 is released, with the four "safe to rely on" bugs (#163, #164, #159, #98)
 | Neovim plugin | Safe display, missing/editable handling, previews, install test | #229 #230 #231 #232 #233 #236 |
 | Vocabulary and relations | Label rules, slugs, Type and Concept consistency, suggestions, relation kinds | #37 #38 #72 #75 #76 #79 #86 #88 #90 #91 #93 #96 #97 #99 #100 #103 #234 |
 | Validation and store format | SHACL shapes and crashes, blank nodes, dangling data | #39 #44 #45 #46 #47 #58 #82 #101 #102 #104 #105 #151 #158 |
-| Add, edit, find, forget, refresh | Command behaviour and error order | #57 #64 #65 #69 #70 #77 #78 #83 #111 #113 #114 |
+| Add, edit, find, forget, refresh | Command behaviour and error order | #57 #64 #65 #69 #70 #78 #83 #111 #113 #114 |
 | Scan and relink | Ignore files, walk bounds, root and state dir safety | #133 #134 #135 #136 #141 #142 #144 #148 #149 #150 #153 #160 #161 #165 #166 #167 #168 |
 | Reading files and media types | Bounded and race-free reads, MIME database | #62 #66 #115 #140 #184 #186 #187 #188 #189 |
 | Store, data dir and locking | Permissions, lock fairness, publish safety | #108 #199 #201 #202 #203 #204 #205 #206 |

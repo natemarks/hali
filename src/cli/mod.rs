@@ -907,6 +907,7 @@ fn execute(
             tags,
             new,
         } => {
+            resource::check_add_refs(&ctx, &store, types, tags)?;
             let files = inspect_all(paths)?;
             if !new {
                 resource::check_moves(&store, &files, |p| storage::stat(Path::new(p)))?;
