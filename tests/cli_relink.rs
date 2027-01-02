@@ -1805,4 +1805,109 @@ mod goal {
         let v = ok(&env.later(["--json", "relink", a.as_str(), env.p("a.txt").as_str()]));
         assert_eq!(v["resource"]["path"], env.p("a.txt"));
     }
+
+    // ---- #152: an explicit relink never binds a file in hali's data dir or state dir --------
+
+    /// `out` is the refusal of `real` (shown under `/TMP`) as inside hali's `dir`.
+    #[cfg(feature = "goal")]
+    fn assert_own_dir_refusal(env: &Env, out: &Out, real: &str, dir: &str) {
+        assert_eq!(out.code, Some(2), "{}", out.stderr);
+        assert_eq!(out.stdout, "");
+        let v = json(&out.stderr);
+        assert_eq!(v["error"]["rule"], "USAGE", "{v}");
+        assert_eq!(
+            env.clean(v["error"]["message"].as_str().unwrap()),
+            format!("relink path {real} is inside hali's {dir}"),
+        );
+    }
+
+    /// The moved scene with no `.lock`, so that a refusal that creates one shows.
+    #[cfg(feature = "goal")]
+    fn moved_without_lock() -> Env {
+        let env = Env::moved();
+        std::fs::remove_file(env.data().join(".lock")).unwrap();
+        env
+    }
+
+    #[cfg(feature = "goal")]
+    #[test]
+    fn explicit_relink_refuses_data_dir_file() {
+        let env = moved_without_lock();
+        let before = env.state();
+        let target = env.data().join("resources.ttl");
+        let target = target.to_str().unwrap();
+        for flags in [
+            &[][..],
+            &["--force"][..],
+            &["--force", "--yes"][..],
+            &["--dry-run"][..],
+            &["--force", "--dry-run"][..],
+        ] {
+            let mut args = vec!["--json", "relink", R1, target];
+            args.extend_from_slice(flags);
+            let out = env.later(args);
+            assert_own_dir_refusal(&env, &out, "/TMP/data/resources.ttl", "data dir");
+            assert_eq!(env.state(), before, "{flags:?} wrote");
+            assert!(!env.data().join(".lock").exists(), "{flags:?}: .lock");
+        }
+    }
+
+    #[cfg(feature = "goal")]
+    #[test]
+    fn explicit_relink_refuses_own_dir_via_symlink_and_state_dir() {
+        let env = moved_without_lock();
+        let before = env.state();
+        // Same content as R1, so that only the place can refuse it.
+        env.put_abs(&env.data().join("copy.txt"), b"hello\n", PINNED_SECS);
+        let state_file = env.home().join(".local/state/hali/copy.txt");
+        env.put_abs(&state_file, b"hello\n", PINNED_SECS);
+        symlink(env.data().join("copy.txt"), env.root().join("link.txt")).unwrap();
+        symlink(env.data(), env.root().join("datalink")).unwrap();
+        let cases = [
+            (env.p("link.txt"), "/TMP/data/copy.txt", "data dir"),
+            (env.p("datalink/copy.txt"), "/TMP/data/copy.txt", "data dir"),
+            (env.p("../data/copy.txt"), "/TMP/data/copy.txt", "data dir"),
+            (
+                state_file.to_str().unwrap().to_string(),
+                "/TMP/home/.local/state/hali/copy.txt",
+                "state dir",
+            ),
+        ];
+        std::fs::remove_file(env.data().join("copy.txt")).unwrap();
+        for (path, real, dir) in cases {
+            env.put_abs(&env.data().join("copy.txt"), b"hello\n", PINNED_SECS);
+            let out = env.later(["--json", "relink", R1, path.as_str()]);
+            std::fs::remove_file(env.data().join("copy.txt")).unwrap();
+            assert_own_dir_refusal(&env, &out, real, dir);
+            assert_eq!(env.state(), before, "{path} wrote");
+            assert!(!env.data().join(".lock").exists(), "{path}: .lock");
+        }
+    }
+
+    #[cfg(feature = "goal")]
+    #[test]
+    fn explicit_relink_own_dir_before_ref() {
+        let env = moved_without_lock();
+        let target = env.data().join("resources.ttl");
+        let target = target.to_str().unwrap();
+        // An unknown <ref> is not what gets reported.
+        let out = env.later(["--json", "relink", "no-such-resource", target]);
+        assert_own_dir_refusal(&env, &out, "/TMP/data/resources.ttl", "data dir");
+        // The argument usage errors still come first.
+        let root = env.root_str();
+        let out = env.later(["--json", "relink", "--root", root.as_str(), R1, target]);
+        assert_eq!(out.code, Some(2), "{}", out.stderr);
+        assert!(
+            out.stderr.contains("--root is for a search"),
+            "{}",
+            out.stderr
+        );
+        // Nor is the store read: an unparseable one is not what gets reported.
+        std::fs::write(env.data().join("resources.ttl"), b"not turtle {{{\n").unwrap();
+        let before = env.state();
+        let out = env.later(["--json", "relink", R1, target]);
+        assert_own_dir_refusal(&env, &out, "/TMP/data/resources.ttl", "data dir");
+        assert_eq!(env.state(), before);
+        assert!(!env.data().join(".lock").exists(), ".lock");
+    }
 }

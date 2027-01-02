@@ -1,0 +1,2 @@
+tests/cli_resource.rs
+tests/cli_relink.rs
