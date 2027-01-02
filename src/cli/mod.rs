@@ -1034,9 +1034,9 @@ fn execute(
             let record = &edited.value;
             let text = || {
                 let verb = match (cli.dry_run, edited.changes.is_empty()) {
-                    (true, _) => "would edit",
+                    (_, true) => "unchanged",
+                    (true, false) => "would edit",
                     (false, false) => "edited",
-                    (false, true) => "unchanged",
                 };
                 println!(
                     "{verb} resource {} \"{}\"",
@@ -1487,9 +1487,9 @@ fn execute(
             };
             let text = || {
                 let verb = match (cli.dry_run, done.changes.is_empty()) {
-                    (true, _) => would,
+                    (_, true) => "unchanged",
+                    (true, false) => would,
                     (false, false) => past,
-                    (false, true) => "unchanged",
                 };
                 println!(
                     "{verb} {} {} {}",
@@ -2895,9 +2895,9 @@ fn vocabulary_mutated(
 ) -> Result<(), Error> {
     let text = || {
         let verb = match (cli.dry_run, changes.is_empty()) {
-            (true, _) => summary.verbs[1],
+            (_, true) => "unchanged",
+            (true, false) => summary.verbs[1],
             (false, false) => summary.verbs[0],
-            (false, true) => "unchanged",
         };
         println!(
             "{verb} {} {} \"{}\"",
