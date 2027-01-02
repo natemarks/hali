@@ -1,6 +1,6 @@
 //! The config file (spec §4.1). Only `[user] name`, `[vocabulary] language`, `[files] dir`, the
 //! `[scan]` keys `exclude`, `include_hidden` and `max_size`, and `[open] editor` and `system`
-//! are read so far.
+//! are read so far. Any other key is listed in `Config::unknown_keys`.
 
 use super::Error;
 use super::resource::{MediaPattern, parse_media_pattern};
@@ -20,6 +20,8 @@ pub struct Config {
     pub files_dir: Option<String>,
     /// The `[open]` table.
     pub open: OpenConfig,
+    /// Keys that hali does not know, as `key` or `[table] key`, unescaped and sorted.
+    pub unknown_keys: Vec<String>,
 }
 
 /// The `[open]` table: media types forced into the editor or to the OS opener (spec §5.2).
@@ -48,8 +50,37 @@ impl Default for Config {
             scan: ScanConfig::default(),
             files_dir: None,
             open: OpenConfig::default(),
+            unknown_keys: Vec::new(),
         }
     }
+}
+
+/// Every known table and its keys (spec §4.1).
+const KNOWN_KEYS: [(&str, &[&str]); 5] = [
+    ("user", &["name"]),
+    ("vocabulary", &["language"]),
+    ("files", &["dir"]),
+    ("open", &["editor", "system"]),
+    ("scan", &["exclude", "include_hidden", "max_size"]),
+];
+
+/// The keys of `table` that `KNOWN_KEYS` does not list; an unknown table is not looked into.
+fn unknown_keys(table: &toml::Table) -> Vec<String> {
+    let mut unknown = Vec::new();
+    for (name, value) in table {
+        match KNOWN_KEYS.iter().find(|(known, _)| known == name) {
+            None => unknown.push(name.clone()),
+            Some((_, keys)) => {
+                for key in value.as_table().into_iter().flat_map(|t| t.keys()) {
+                    if !keys.contains(&key.as_str()) {
+                        unknown.push(format!("[{name}] {key}"));
+                    }
+                }
+            }
+        }
+    }
+    unknown.sort();
+    unknown
 }
 
 #[derive(Deserialize)]
@@ -85,8 +116,10 @@ struct Vocabulary {
 
 /// Parses the text of the config file at `path`.
 pub fn parse(text: &str, path: &Path) -> Result<Config, Error> {
-    let raw: Raw = toml::from_str(text)
-        .map_err(|_| Error::config_invalid(path, "not valid TOML, or a key has the wrong type"))?;
+    let invalid = |_| Error::config_invalid(path, "not valid TOML, or a key has the wrong type");
+    let table: toml::Table = toml::from_str(text).map_err(invalid)?;
+    let unknown_keys = unknown_keys(&table);
+    let raw: Raw = toml::Value::Table(table).try_into().map_err(invalid)?;
     let user_name = raw.user.and_then(|u| u.name);
     if let Some(name) = &user_name
         && (name.trim().is_empty() || name.chars().any(char::is_control))
@@ -137,6 +170,7 @@ pub fn parse(text: &str, path: &Path) -> Result<Config, Error> {
         user_name,
         scan,
         files_dir: raw.files.and_then(|f| f.dir),
+        unknown_keys,
     })
 }
 
