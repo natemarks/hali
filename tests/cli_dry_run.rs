@@ -1110,3 +1110,212 @@ mod types {
         }
     }
 }
+
+/// #78: a summary of the form `X|would X|unchanged` prints `unchanged` whenever `changes` is
+/// empty, dry run or not.
+#[cfg(feature = "goal")]
+mod unchanged {
+    use super::{Env, json};
+
+    /// A Resource of the `relations` fixture, by the last digit of its UUID.
+    fn id(n: u8) -> String {
+        format!("0192f0c4-0000-7000-8000-00000000070{n}")
+    }
+
+    /// A dry run of a no-op prints `summary` alone, the dry-run note, and writes nothing.
+    fn prints_unchanged(fixture: &str, args: &[&str], summary: &str) {
+        let env = Env::with_fixture(fixture);
+        let before = env.state();
+        let mut args = args.to_vec();
+        args.push("--dry-run");
+        let out = env.run(&args);
+        assert_eq!(out.code, Some(0), "{args:?}: {}", out.stderr);
+        assert_eq!(out.stdout, format!("{summary}\n"), "{args:?}");
+        assert_eq!(
+            out.stderr, "note: dry run; nothing was written\n",
+            "{args:?}"
+        );
+        assert_eq!(env.state(), before, "{args:?}");
+    }
+
+    #[test]
+    fn edit() {
+        let r1 = id(1);
+        let summary = format!("unchanged resource {r1} \"r1\"");
+        for change in [
+            ["--title", "r1"],
+            ["--add-type", "Note"],
+            ["--remove-tag", "ml"],
+        ] {
+            let args = ["edit", &r1, change[0], change[1]];
+            prints_unchanged("relations", &args, &summary);
+        }
+    }
+
+    #[test]
+    fn relate() {
+        let (a, b) = (id(1), id(2));
+        prints_unchanged(
+            "relations",
+            &["relate", &a, "dcterms:isPartOf", &b],
+            &format!("unchanged {a} dcterms:isPartOf {b}"),
+        );
+    }
+
+    #[test]
+    fn unrelate() {
+        let (a, b) = (id(1), id(2));
+        prints_unchanged(
+            "relations",
+            &["unrelate", &a, "dcterms:references", &b],
+            &format!("unchanged {a} dcterms:references {b}"),
+        );
+    }
+
+    #[test]
+    fn concept_rename() {
+        prints_unchanged(
+            "concepts",
+            &["concept", "rename", "cat", "cat"],
+            "unchanged concept cat \"cat\"",
+        );
+    }
+
+    #[test]
+    fn concept_edit() {
+        prints_unchanged(
+            "concepts",
+            &["concept", "edit", "cat", "--add-alt", "kitty"],
+            "unchanged concept cat \"cat\"",
+        );
+    }
+
+    // A term that only extensions.ttl holds has nothing to remove from vocabulary.ttl.
+
+    #[test]
+    fn concept_remove() {
+        prints_unchanged(
+            "concepts",
+            &["concept", "remove", "parrot"],
+            "unchanged concept parrot \"parrot\"",
+        );
+    }
+
+    #[test]
+    fn type_remove() {
+        prints_unchanged(
+            "types",
+            &["type", "remove", "Draft"],
+            "unchanged type Draft \"Draft\"",
+        );
+    }
+
+    #[test]
+    fn relation_remove() {
+        prints_unchanged(
+            "relations",
+            &["relation", "remove", "sketch"],
+            "unchanged relation sketch \"sketch\"",
+        );
+    }
+
+    /// Guard: a dry run with changes still says `would X` and lists them.
+    #[test]
+    fn a_dry_run_with_changes_still_prints_would() {
+        let (r1, r2) = (id(1), id(2));
+        let cases: Vec<(&str, Vec<&str>, String)> = vec![
+            (
+                "relations",
+                vec!["edit", &r1, "--title", "new"],
+                format!("would edit resource {r1} \"new\""),
+            ),
+            (
+                "relations",
+                vec!["relate", &r1, "dcterms:references", &r2],
+                format!("would relate {r1} dcterms:references {r2}"),
+            ),
+            (
+                "relations",
+                vec!["unrelate", &r1, "dcterms:isPartOf", &r2],
+                format!("would unrelate {r1} dcterms:isPartOf {r2}"),
+            ),
+            (
+                "concepts",
+                vec!["concept", "rename", "cat", "feline"],
+                "would rename concept cat \"feline\"".to_string(),
+            ),
+            (
+                "concepts",
+                vec!["concept", "edit", "cat", "--add-alt", "moggy"],
+                "would edit concept cat \"cat\"".to_string(),
+            ),
+            (
+                "concepts",
+                vec!["concept", "remove", "cat"],
+                "would remove concept cat \"cat\"".to_string(),
+            ),
+            (
+                "types",
+                vec!["type", "remove", "Receipt"],
+                "would remove type Receipt \"Receipt\"".to_string(),
+            ),
+            (
+                "relations",
+                vec!["relation", "remove", "excerptOf"],
+                "would remove relation excerptOf \"excerpt of\"".to_string(),
+            ),
+        ];
+        for (fixture, mut args, summary) in cases {
+            let env = Env::with_fixture(fixture);
+            args.push("--dry-run");
+            let out = env.run(&args);
+            assert_eq!(out.code, Some(0), "{args:?}: {}", out.stderr);
+            let mut lines = out.stdout.lines();
+            assert_eq!(lines.next(), Some(summary.as_str()), "{args:?}");
+            let changes: Vec<&str> = lines.collect();
+            assert!(!changes.is_empty(), "{args:?}");
+            assert!(
+                changes
+                    .iter()
+                    .all(|l| l.starts_with("+ ") || l.starts_with("- ")),
+                "{args:?}: {changes:?}"
+            );
+        }
+    }
+
+    /// Guard: the JSON of a no-op dry run is the real run's payload plus `dry_run` and an
+    /// empty `changes`.
+    #[test]
+    fn json_of_a_no_op_dry_run_is_unaffected() {
+        let (r1, r2) = (id(1), id(2));
+        let cases: Vec<(&str, Vec<&str>)> = vec![
+            ("relations", vec!["edit", &r1, "--title", "r1"]),
+            ("relations", vec!["relate", &r1, "dcterms:isPartOf", &r2]),
+            (
+                "relations",
+                vec!["unrelate", &r1, "dcterms:references", &r2],
+            ),
+            ("concepts", vec!["concept", "rename", "cat", "cat"]),
+            (
+                "concepts",
+                vec!["concept", "edit", "cat", "--add-alt", "kitty"],
+            ),
+            ("concepts", vec!["concept", "remove", "parrot"]),
+            ("types", vec!["type", "remove", "Draft"]),
+            ("relations", vec!["relation", "remove", "sketch"]),
+        ];
+        for (fixture, mut args) in cases {
+            args.push("--json");
+            let real = Env::with_fixture(fixture).run(&args);
+            args.push("--dry-run");
+            let dry = Env::with_fixture(fixture).run(&args);
+            assert_eq!(real.code, Some(0), "{args:?}: {}", real.stderr);
+            assert_eq!(dry.code, Some(0), "{args:?}: {}", dry.stderr);
+            assert_eq!(dry.stderr, "", "{args:?}");
+            let mut expected = json(&real.stdout);
+            expected["dry_run"] = serde_json::json!(true);
+            expected["changes"] = serde_json::json!([]);
+            assert_eq!(json(&dry.stdout), expected, "{args:?}");
+        }
+    }
+}
