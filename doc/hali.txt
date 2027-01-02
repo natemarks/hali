@@ -153,6 +153,9 @@ characters. |:Hali-info| is the same with or without Telescope.
   version. The plugin reads `schema_version` 1: a newer CLI says "upgrade the
   plugin", an older one "upgrade the hali CLI". The same check runs on every
   answer, so a mismatch is an ERROR notification instead of a picker.
+  Adding a key keeps `schema_version` and the plugin ignores unknown keys, so
+  a newer CLI that only adds keys still works; a higher `schema_version` means
+  a breaking change.
 - Optional: telescope.nvim (a WARN when missing: the pickers use
   vim.ui.select, with no preview) and nvim-web-devicons (an info item when
   missing).
