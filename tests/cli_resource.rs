@@ -1231,7 +1231,6 @@ mod goal {
     // ---- #152: a file inside hali's data dir or state dir is never a Resource --------------
 
     /// A regular file at `rel` under the temp root, creating its parents.
-    #[cfg(feature = "goal")]
     fn own_file(env: &Env, rel: &str) -> PathBuf {
         let path = env.root.join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1240,7 +1239,6 @@ mod goal {
     }
 
     /// Every entry of the data dir with its bytes (`.lock` included).
-    #[cfg(feature = "goal")]
     fn data_listing(env: &Env) -> Vec<(OsString, Vec<u8>)> {
         let mut all: Vec<_> = std::fs::read_dir(env.data())
             .unwrap()
@@ -1254,7 +1252,6 @@ mod goal {
     }
 
     /// `out` is the refusal of `real` (shown under `/TMP`) as inside hali's `dir`.
-    #[cfg(feature = "goal")]
     fn assert_own_dir_refusal(out: &Out, real: &str, dir: &str) {
         let e = error(out, 2);
         assert_eq!(e["rule"], "USAGE", "{e}");
@@ -1265,7 +1262,6 @@ mod goal {
         );
     }
 
-    #[cfg(feature = "goal")]
     #[test]
     fn add_refuses_file_in_data_dir() {
         let env = Env::new();
@@ -1303,7 +1299,6 @@ mod goal {
         ok(&env.run_with(2, NOW, ["--json", "add", sibling.to_str().unwrap()]));
     }
 
-    #[cfg(feature = "goal")]
     #[test]
     fn add_refuses_data_dir_file_via_symlink() {
         let env = Env::new();
@@ -1331,7 +1326,6 @@ mod goal {
         assert_eq!(env.resources_bytes(), before);
     }
 
-    #[cfg(feature = "goal")]
     #[test]
     fn add_multi_path_with_data_dir_file_adds_nothing() {
         let env = Env::new();
@@ -1355,7 +1349,6 @@ mod goal {
         }
     }
 
-    #[cfg(feature = "goal")]
     #[test]
     fn add_data_dir_refusal_before_store_read() {
         let env = Env::new();
@@ -1374,7 +1367,6 @@ mod goal {
         }
     }
 
-    #[cfg(feature = "goal")]
     #[test]
     fn add_refuses_file_in_state_dir() {
         let env = Env::new();

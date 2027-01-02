@@ -1809,7 +1809,6 @@ mod goal {
     // ---- #152: an explicit relink never binds a file in hali's data dir or state dir --------
 
     /// `out` is the refusal of `real` (shown under `/TMP`) as inside hali's `dir`.
-    #[cfg(feature = "goal")]
     fn assert_own_dir_refusal(env: &Env, out: &Out, real: &str, dir: &str) {
         assert_eq!(out.code, Some(2), "{}", out.stderr);
         assert_eq!(out.stdout, "");
@@ -1822,14 +1821,12 @@ mod goal {
     }
 
     /// The moved scene with no `.lock`, so that a refusal that creates one shows.
-    #[cfg(feature = "goal")]
     fn moved_without_lock() -> Env {
         let env = Env::moved();
         std::fs::remove_file(env.data().join(".lock")).unwrap();
         env
     }
 
-    #[cfg(feature = "goal")]
     #[test]
     fn explicit_relink_refuses_data_dir_file() {
         let env = moved_without_lock();
@@ -1852,7 +1849,6 @@ mod goal {
         }
     }
 
-    #[cfg(feature = "goal")]
     #[test]
     fn explicit_relink_refuses_own_dir_via_symlink_and_state_dir() {
         let env = moved_without_lock();
@@ -1884,7 +1880,6 @@ mod goal {
         }
     }
 
-    #[cfg(feature = "goal")]
     #[test]
     fn explicit_relink_own_dir_before_ref() {
         let env = moved_without_lock();
