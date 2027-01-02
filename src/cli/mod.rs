@@ -850,6 +850,9 @@ fn execute(cli: &Cli, clock: Box<dyn Clock>, ids: Box<dyn IdGen>) -> Result<(), 
     {
         return Err(Error::usage("--title takes exactly one path"));
     }
+    if let Command::Add { paths, .. } = &cli.command {
+        refuse_own_files("add", paths)?;
+    }
     // `new`: the title, then files.dir, before the store is read.
     let files_dir = match &cli.command {
         Command::New { title, .. } => {
@@ -1809,6 +1812,30 @@ fn own_dir(root: &str, data: Option<&Path>, state: Option<&Path>) -> Option<&'st
     }
 }
 
+/// A usage error for the first path argument of `command` whose real path is inside hali's data
+/// dir or state dir: hali rewrites those files, so they are never Resources. An argument that
+/// does not resolve is skipped here and reported where it is read.
+fn refuse_own_files(command: &str, args: &[OsString]) -> Result<(), Error> {
+    let data = paths::data_dir(env).ok().and_then(|d| paths::real_dir(&d));
+    let state = paths::state_dir(env).ok().and_then(|d| paths::real_dir(&d));
+    for arg in args {
+        let Ok(real) = paths::real_path(arg) else {
+            continue;
+        };
+        for (dir, name) in [(&data, "data dir"), (&state, "state dir")] {
+            if dir
+                .as_ref()
+                .is_some_and(|d| Path::new(&real).starts_with(d))
+            {
+                return Err(Error::usage(&format!(
+                    "{command} path {real} is inside hali's {name}"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The real path of files.dir for `hali new`, which may not exist yet; never hali's data dir or
 /// state dir, or inside one.
 fn new_files_dir(config: &core::config::Config) -> Result<String, Error> {
@@ -2458,6 +2485,7 @@ fn relink(cli: &Cli, ctx: &Context, config: &core::config::Config) -> Result<(),
     }
     let dir = paths::data_dir(env).map_err(|_| Error::store_io(None))?;
     if let (Some(reference), Some(path)) = (reference, path) {
+        refuse_own_files("relink", std::slice::from_ref(path))?;
         return relink_explicit(cli, ctx, &dir, reference, path, *force);
     }
 
