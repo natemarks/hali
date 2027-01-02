@@ -384,3 +384,37 @@ mod goal {
         assert_eq!(err.details["ref"], R1);
     }
 }
+
+// #77: `add` checks its references on their own, before any file is read.
+#[cfg(feature = "goal")]
+mod goal_add_refs {
+    use hali::core::resource;
+    use hali::core::{Context, FixedClock, SeededIdGen};
+
+    #[test]
+    fn check_add_refs_type_before_tag() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = hali::storage::load(dir.path()).unwrap();
+        let ctx = Context::new(
+            "en",
+            Box::new(FixedClock::new("2026-10-24T09:30:00Z")),
+            Box::new(SeededIdGen::new(1)),
+        );
+        let list = |s: &[&str]| s.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let check = |types: &[&str], tags: &[&str]| {
+            resource::check_add_refs(&ctx, &store, &list(types), &list(tags))
+        };
+
+        assert!(check(&[], &[]).is_ok());
+
+        let err = check(&["NoType", "OtherType"], &["notag"]).unwrap_err();
+        assert_eq!(err.rule, "UNKNOWN_TYPE");
+        assert_eq!(err.exit_code(), 1);
+        assert_eq!(err.details["type"], "NoType");
+
+        let err = check(&[], &["notag", "othertag"]).unwrap_err();
+        assert_eq!(err.rule, "UNKNOWN_CONCEPT");
+        assert_eq!(err.exit_code(), 1);
+        assert_eq!(err.details["concept"], "notag");
+    }
+}

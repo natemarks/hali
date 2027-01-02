@@ -1,0 +1,2 @@
+tests/cli_add_order.rs
+tests/core_resource.rs
