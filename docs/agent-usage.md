@@ -132,8 +132,10 @@ Under `--json` an error goes to stderr as one JSON object, and stdout stays empt
 text mode the same error is one `error:` line and one `hint:` line on stderr.
 
 Ignore unknown keys in any `--json` output, errors included. Adding a key keeps
-`schema_version`; removing or changing one bumps it. `hali schema` describes only the binary
-that printed it and rejects other keys, so validate output against that same binary's schema.
+`schema_version`; removing or changing one bumps it, as does a new enum value in a success
+payload. `hali query "<sparql>"` results are outside this rule. `hali schema` describes only the binary
+that printed it and rejects other keys (except inside an error's `details`, which may hold keys
+it does not list), so validate output against that same binary's schema.
 
 `STORE_LOCKED` (exit 3) means another hali process held the store for 5 seconds: retry later.
 

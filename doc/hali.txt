@@ -155,7 +155,8 @@ characters. |:Hali-info| is the same with or without Telescope.
   answer, so a mismatch is an ERROR notification instead of a picker.
   Adding a key keeps `schema_version` and the plugin ignores unknown keys, so
   a newer CLI that only adds keys still works; a higher `schema_version` means
-  a breaking change.
+  a breaking change. An older CLI with the same version may lack a later-added
+  key, so the plugin must treat later-added keys as optional.
 - Optional: telescope.nvim (a WARN when missing: the pickers use
   vim.ui.select, with no preview) and nvim-web-devicons (an info item when
   missing).

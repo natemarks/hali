@@ -87,7 +87,8 @@ Branch on `rule`, then turn the error into a question for the user that quotes i
 
 Ignore unknown keys in any `--json` output, errors included, and for a `rule` you do not know,
 go by `message` and `suggested_command`. Adding a key keeps `schema_version`; removing or
-changing one bumps it.
+changing one bumps it, as does a new enum value in a success payload. `hali query "<sparql>"` results are
+outside this rule.
 
 ## 7. Confirmation
 

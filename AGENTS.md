@@ -41,6 +41,7 @@ Specified in `docs/spec.md` §13.2. `make help` lists what exists so far. Pre-co
 - **Never write into cataloged files**, and never move, rename or delete them. hali writes only to its own data, state and cache dirs, plus new files from `hali new`.
 - **Tool-managed Turtle is deterministic:** sorted, no blank nodes, fixed prefixes. A load + re-serialize must be byte-identical.
 - **The JSON output is a contract** for Neovim and agents (spec §9.3). Adding a key keeps `schema_version`; removing or changing one bumps it. Either way, update `hali schema` and the snapshots that the plugin tests consume.
+  A new enum value in a success payload also bumps it (see spec §9.3).
 - **Don't add abstractions,** error handling or validation beyond what the spec needs.
 
 ## Layout
