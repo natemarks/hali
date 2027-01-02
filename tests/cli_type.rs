@@ -1110,4 +1110,22 @@ mod goal {
             );
         }
     }
+
+    // ---- add error order ----------------------------------------------------------------------
+
+    #[test]
+    fn add_bad_reference_usage_errors_beat_missing_file() {
+        let env = Env::new();
+        let missing = env.root.join("files").join("missing.txt");
+        let missing = missing.to_str().unwrap();
+        for (flag, value) in [
+            ("--type", ""),
+            ("--type", "Resource"),
+            ("--type", "https://w3id.org/hali#Resource"),
+            ("--tag", ""),
+        ] {
+            let out = env.run(["--json", "add", missing, flag, value]);
+            failed(&out, 2, "USAGE");
+        }
+    }
 }
