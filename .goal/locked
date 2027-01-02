@@ -1,0 +1,2 @@
+tests/core_config.rs
+tests/cli_config_warnings.rs
