@@ -85,6 +85,11 @@ Branch on `rule`, then turn the error into a question for the user that quotes i
 (empty results included), 1 a rule error, 2 a usage error, 3 a store or environment problem
 (`STORE_LOCKED`: another hali process holds the store, so retry later).
 
+Ignore unknown keys in any `--json` output, errors included, and for a `rule` you do not know,
+go by `message` and `suggested_command`. Adding a key keeps `schema_version`; removing or
+changing one bumps it, as does a new enum value in a success payload. `hali query "<sparql>"` results are
+outside this rule.
+
 ## 7. Confirmation
 
 `forget`, `scan --prune`, `concept remove`, `type remove`, `relation remove` and

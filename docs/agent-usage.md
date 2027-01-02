@@ -126,9 +126,16 @@ suggested dry run, show it, then add it for real once they approve). `UNKNOWN_TY
 Under `--json` an error goes to stderr as one JSON object, and stdout stays empty:
 `{"schema_version":1,"error":{"rule","message","details","suggested_fix","suggested_command"}}`.
 `rule` is a stable SCREAMING_SNAKE name to branch on. `suggested_fix` says what to do, and
-`suggested_command` is the command to try next (or null). Turn the error into a question for
-the user, quoting the `suggested_command`; do not run it blindly, because it may write. In
+`suggested_command` is the command to try next (or null). For a `rule` you do not know, go by
+`message` and `suggested_command`. Turn the error into a question for the user, quoting the
+`suggested_command`; do not run it blindly, because it may write. In
 text mode the same error is one `error:` line and one `hint:` line on stderr.
+
+Ignore unknown keys in any `--json` output, errors included. Adding a key keeps
+`schema_version`; removing or changing one bumps it, as does a new enum value in a success
+payload. `hali query "<sparql>"` results are outside this rule. `hali schema` describes only the binary
+that printed it and rejects other keys (except inside an error's `details`, which may hold keys
+it does not list), so validate output against that same binary's schema.
 
 `STORE_LOCKED` (exit 3) means another hali process held the store for 5 seconds: retry later.
 
