@@ -721,7 +721,7 @@ pub fn run() -> ExitCode {
     let mut warnings = String::new();
     match execute(&cli, clock, ids, &mut warnings) {
         Ok(()) => {
-            eprint!("{warnings}");
+            print_warnings(&warnings);
             ExitCode::SUCCESS
         }
         Err(err) => {
@@ -805,6 +805,11 @@ fn show_schema(cli: &Cli, words: &[String]) -> ExitCode {
     }
 }
 
+/// A warning never fails a command, so a stderr that cannot be written is ignored.
+fn print_warnings(warnings: &str) {
+    let _ = std::io::stderr().write_all(warnings.as_bytes());
+}
+
 /// Runs `cli`. Text mode prints the config warnings before the command runs; under `--json` they
 /// are left in `deferred`, for the caller to print if the command succeeds.
 fn execute(
@@ -849,7 +854,7 @@ fn execute(
         if cli.json {
             *deferred = warnings;
         } else {
-            eprint!("{warnings}");
+            print_warnings(&warnings);
         }
     }
     let ctx = Context::new(&config.language, clock, ids)
@@ -3455,7 +3460,6 @@ fn print_json(value: &impl Serialize) {
     );
 }
 
-/// Writes an error to stderr: the JSON envelope, or `error:` and `hint:` lines.
 /// One `warning:` line per unknown config key, path and key escaped (spec §4.1, §9.3).
 fn config_warnings(path: &Path, unknown_keys: &[String]) -> String {
     let path = printable(&path.display().to_string());
@@ -3468,6 +3472,7 @@ fn config_warnings(path: &Path, unknown_keys: &[String]) -> String {
         .collect()
 }
 
+/// Writes an error to stderr: the JSON envelope, or `error:` and `hint:` lines.
 fn report(err: &Error, json: bool) {
     if json {
         let envelope = ErrorOutput {
