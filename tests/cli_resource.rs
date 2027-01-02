@@ -1227,4 +1227,160 @@ mod goal {
         assert_eq!(out.code, Some(3), "{}", out.stderr);
         assert!(out.stderr.contains("HALI_TEST_NOW"), "{}", out.stderr);
     }
+
+    // ---- #152: a file inside hali's data dir or state dir is never a Resource --------------
+
+    /// A regular file at `rel` under the temp root, creating its parents.
+    fn own_file(env: &Env, rel: &str) -> PathBuf {
+        let path = env.root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, b"private\n").unwrap();
+        path
+    }
+
+    /// Every entry of the data dir with its bytes (`.lock` included).
+    fn data_listing(env: &Env) -> Vec<(OsString, Vec<u8>)> {
+        let mut all: Vec<_> = std::fs::read_dir(env.data())
+            .unwrap()
+            .map(|e| {
+                let e = e.unwrap();
+                (e.file_name(), std::fs::read(e.path()).unwrap_or_default())
+            })
+            .collect();
+        all.sort();
+        all
+    }
+
+    /// `out` is the refusal of `real` (shown under `/TMP`) as inside hali's `dir`.
+    fn assert_own_dir_refusal(out: &Out, real: &str, dir: &str) {
+        let e = error(out, 2);
+        assert_eq!(e["rule"], "USAGE", "{e}");
+        assert_eq!(
+            e["message"],
+            format!("add path {real} is inside hali's {dir}"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn add_refuses_file_in_data_dir() {
+        let env = Env::new();
+        add_notes(&env);
+        let nested = own_file(&env, "data/sub/inner.txt");
+        std::fs::remove_file(env.data().join(".lock")).unwrap();
+        std::fs::remove_dir_all(env.data().join("sub")).unwrap();
+        let before = data_listing(&env);
+        let ttl = env.resources_ttl();
+        for flags in [&[][..], &["--dry-run"][..]] {
+            let mut cmd = env.command(2, NOW);
+            cmd.arg("--json").args(flags).arg("add").arg(&ttl);
+            let out = env.finish(cmd);
+            assert_own_dir_refusal(&out, "/TMP/data/resources.ttl", "data dir");
+            assert_eq!(data_listing(&env), before, "{flags:?} wrote");
+        }
+        // Text mode, and a file in a subdirectory of the data dir.
+        own_file(&env, "data/sub/inner.txt");
+        let out = env.run_with(2, NOW, ["add", nested.to_str().unwrap()]);
+        assert_eq!(out.code, Some(2), "{}", out.stderr);
+        assert_eq!(out.stdout, "");
+        assert!(
+            out.stderr
+                .contains("add path /TMP/data/sub/inner.txt is inside hali's data dir"),
+            "{}",
+            out.stderr
+        );
+        assert!(!env.data().join(".lock").exists(), "a .lock was created");
+        // A path that cannot be resolved is reported as before.
+        let gone = env.data().join("nope.txt");
+        let e = error(&env.run(["--json", "add", gone.to_str().unwrap()]), 1);
+        assert_eq!(e["rule"], "NOT_A_REGULAR_FILE", "{e}");
+        // A sibling that only shares the name prefix is not inside the data dir.
+        let sibling = own_file(&env, "data-extra/ok.txt");
+        ok(&env.run_with(2, NOW, ["--json", "add", sibling.to_str().unwrap()]));
+    }
+
+    #[test]
+    fn add_refuses_data_dir_file_via_symlink() {
+        let env = Env::new();
+        add_notes(&env);
+        let before = env.resources_bytes();
+        let link = env.files().join("link.ttl");
+        symlink(env.resources_ttl(), &link).unwrap();
+        let dir_link = env.files().join("datalink");
+        symlink(env.data(), &dir_link).unwrap();
+        let dotted = env.files().join("../data/resources.ttl");
+        for path in [link, dir_link.join("resources.ttl"), dotted] {
+            let out = env.run_with(2, NOW, ["--json", "add", path.to_str().unwrap()]);
+            assert_own_dir_refusal(&out, "/TMP/data/resources.ttl", "data dir");
+            assert_eq!(env.resources_bytes(), before, "{path:?} wrote");
+        }
+        // The data dir itself is reached through a symlink: compared on real paths.
+        let alias = env.root.join("alias");
+        symlink(env.data(), &alias).unwrap();
+        let mut cmd = env.command(2, NOW);
+        cmd.env("HALI_DATA_DIR", &alias)
+            .args(["--json", "add"])
+            .arg(env.resources_ttl());
+        let out = env.finish(cmd);
+        assert_own_dir_refusal(&out, "/TMP/data/resources.ttl", "data dir");
+        assert_eq!(env.resources_bytes(), before);
+    }
+
+    #[test]
+    fn add_multi_path_with_data_dir_file_adds_nothing() {
+        let env = Env::new();
+        add_notes(&env);
+        let before = env.resources_bytes();
+        let good = env.file("good.txt", b"good\n");
+        let in_data = own_file(&env, "data/mine.txt");
+        let in_state = own_file(&env, "home/.local/state/hali/state.txt");
+        let data = ("/TMP/data/mine.txt", "data dir");
+        let state = ("/TMP/home/.local/state/hali/state.txt", "state dir");
+        // The first offending path in argument order is the one named.
+        for (paths, (real, dir)) in [
+            ([&good, &in_data, &in_state], data),
+            ([&good, &in_state, &in_data], state),
+        ] {
+            let mut cmd = env.command(2, NOW);
+            cmd.args(["--json", "add"]).args(paths);
+            let out = env.finish(cmd);
+            assert_own_dir_refusal(&out, real, dir);
+            assert_eq!(env.resources_bytes(), before, "something was added");
+        }
+    }
+
+    #[test]
+    fn add_data_dir_refusal_before_store_read() {
+        let env = Env::new();
+        std::fs::create_dir_all(env.data()).unwrap();
+        std::fs::write(env.resources_ttl(), b"this is not turtle {{{\n").unwrap();
+        let before = data_listing(&env);
+        for flags in [&[][..], &["--dry-run"][..]] {
+            let mut cmd = env.command(1, NOW);
+            cmd.arg("--json")
+                .args(flags)
+                .arg("add")
+                .arg(env.resources_ttl());
+            let out = env.finish(cmd);
+            assert_own_dir_refusal(&out, "/TMP/data/resources.ttl", "data dir");
+            assert_eq!(data_listing(&env), before, "no .lock, nothing written");
+        }
+    }
+
+    #[test]
+    fn add_refuses_file_in_state_dir() {
+        let env = Env::new();
+        // The default state dir ($HOME/.local/state/hali) and one from XDG_STATE_HOME.
+        let default = own_file(&env, "home/.local/state/hali/roots.json");
+        let xdg = own_file(&env, "xdg-state/hali/roots.json");
+        let out = env.run(["--json", "add", default.to_str().unwrap()]);
+        assert_own_dir_refusal(&out, "/TMP/home/.local/state/hali/roots.json", "state dir");
+        let mut cmd = env.command(1, NOW);
+        cmd.env("XDG_STATE_HOME", env.root.join("xdg-state"))
+            .args(["--json", "--dry-run", "add"])
+            .arg(&xdg);
+        let out = env.finish(cmd);
+        assert_own_dir_refusal(&out, "/TMP/xdg-state/hali/roots.json", "state dir");
+        assert!(!env.data().exists(), "the refusal created the data dir");
+    }
 }
