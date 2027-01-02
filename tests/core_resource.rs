@@ -386,7 +386,6 @@ mod goal {
 }
 
 // #77: `add` checks its references on their own, before any file is read.
-#[cfg(feature = "goal")]
 mod goal_add_refs {
     use hali::core::resource;
     use hali::core::{Context, FixedClock, SeededIdGen};

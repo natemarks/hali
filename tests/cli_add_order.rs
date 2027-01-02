@@ -3,7 +3,6 @@
 //! still come first. Every run uses temp dirs and a cleared environment.
 
 // The goal tag is on the module, so nothing here is built without it until the goal is settled.
-#[cfg(feature = "goal")]
 mod goal {
     use assert_cmd::Command;
     use serde_json::Value;
