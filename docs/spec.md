@@ -471,7 +471,7 @@ hali generate completions <bash|zsh|fish>
 - A real run rewrites the whole tool-managed file in canonical form (§3.4), while `changes` lists only the triples that differ, so comments and formatting in a hand-edited file are lost on a real run.
 - **Errors:** a dry run reports the same errors as a real run with `--yes`, with identical stderr and exit code, and no `dry_run` or `changes` in the envelope; it never fails with `CONFIRMATION_REQUIRED` (§9.8). A successful dry run exits 0.
 - **Read-only commands** (`describe`, `concept list`, `concept show`, `type list`, `relation list`, `validate`, `schema`, `find`, `show`, `query`) accept `--dry-run` and ignore it: their output is identical to a run without it. `describe` also accepts `--yes` and ignores it, writes nothing and runs no SHACL.
-- **Text mode:** `concept add` prints `would add concept <id> "<label>"`. Each mutating command prints its own conditional summary line, followed by the shared `+ <triple>` or `- <triple>` line per change, and `note: dry run; nothing was written` on stderr.
+- **Text mode:** `concept add` prints `would add concept <id> "<label>"`. Each mutating command prints its own conditional summary line, followed by the shared `+ <triple>` or `- <triple>` line per change, and `note: dry run; nothing was written` on stderr. A command whose summary is `X|would X|unchanged` prints `unchanged` whenever `changes` is empty, dry run or not.
 
 ### 9.6 Agent identity
 - `--agent NAME` is a global flag, accepted before or after the subcommand, and overrides the `HALI_AGENT` environment variable. An empty or whitespace-only `HALI_AGENT` counts as unset. With neither set, the user Person is the Agent.
